@@ -23,18 +23,24 @@ This project is an actively maintained fork of [kyoukisu/dsh-rich-ui](https://gi
 
 ## Installation
 
-### From npm (Recommended)
+### Desktop App (Recommended)
+
+Starting with DSH 0.3, the `desktop` profile is managed exclusively by the Electron app:
+
+1. Open **Settings → Plugins**
+2. Add plugin `dsh-rich-ui-next` (or `github:wphhyan/dsh-rich-ui-next`)
+3. Restart DeepSeek Harness if the plugin does not activate immediately
+
+### Web / CLI Profile
 
 ```bash
-dsh plugin --profile desktop add dsh-rich-ui-next
+dsh plugin --profile web add dsh-rich-ui-next
 ```
 
-Or add `dsh-rich-ui-next` directly in DeepSeek Harness **Settings → Plugins**.
-
-### From GitHub
+Or from GitHub:
 
 ```bash
-dsh plugin --profile desktop add github:wphhyan/dsh-rich-ui-next
+dsh plugin --profile web add github:wphhyan/dsh-rich-ui-next
 ```
 
 ---

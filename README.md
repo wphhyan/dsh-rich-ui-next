@@ -23,24 +23,27 @@
 
 ## 安装方式
 
-### 1. 通过 npm 安装（推荐）
+### 1. DeepSeek Harness 桌面端（推荐）
 
-在终端中运行（按需替换 `--profile` 为 `desktop` 或 `web`）：
+DSH 0.3 起，`desktop` profile 由桌面应用独占管理，请直接在客户端中安装：
+
+1. 打开 **设置 → 插件**
+2. 点击添加/安装插件，输入包名：`dsh-rich-ui-next`（或 GitHub 地址 `github:wphhyan/dsh-rich-ui-next`）
+3. 安装完成后重启 DeepSeek Harness 客户端使其生效
+
+### 2. Web / CLI 模式
+
+在终端中运行：
 
 ```bash
-dsh plugin --profile desktop add dsh-rich-ui-next
+dsh plugin --profile web add dsh-rich-ui-next
 ```
 
-或者在 DeepSeek Harness 客户端的 **设置 → 插件** 中直接搜索/添加包名 `dsh-rich-ui-next`。
-
-### 2. 通过 GitHub 安装
+或从 GitHub 安装：
 
 ```bash
-dsh plugin --profile desktop add github:wphhyan/dsh-rich-ui-next
+dsh plugin --profile web add github:wphhyan/dsh-rich-ui-next
 ```
-
-> [!NOTE]
-> 安装完成后，如客户端未自动加载新插件，请重启 DeepSeek Harness 客户端使其生效。
 
 ---
 
