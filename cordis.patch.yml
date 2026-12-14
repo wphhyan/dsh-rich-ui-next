@@ -1,0 +1,4 @@
+# Installed only into the explicitly selected test profile.
+- insert:
+    - id: rich-ui
+      name: 'dsh-rich-ui-next'

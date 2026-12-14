@@ -1,0 +1,71 @@
+中文 | [English](README.en.md)
+
+# dsh-rich-ui-next
+
+[![npm](https://img.shields.io/npm/v/dsh-rich-ui-next?label=npm&color=cb3837)](https://www.npmjs.com/package/dsh-rich-ui-next)
+[![license](https://img.shields.io/github/license/wphhyan/dsh-rich-ui-next)](LICENSE)
+
+为 **DeepSeek Harness (DSH)** 提供富文本交互回答体验的插件：在对话中直接渲染实体详情面板、KPI 指标卡、图表、表格、多标签/层级视图以及本地交互控件。
+
+本项目基于 [kyoukisu/dsh-rich-ui](https://github.com/kyoukisu/dsh-rich-ui)（`v0.6.2`，MIT 协议）创建并持续维护，重点适配 **DeepSeek Harness `0.3.x`** 及后续版本，并持续进行体验与功能优化。
+
+---
+
+## 核心特性
+
+- **适配 DSH 0.3+**：支持 DeepSeek Harness `>=0.2.2-rc.1 <0.4.0`（已在 macOS `0.3.0-rc.1` 桌面端验证兼容）。
+- **丰富的组件体系**：实体卡片与右侧栏详情页（Entity Tab）、KPI 指标板、折线/柱状/面积/饼图、可排序与筛选表格、代码块、媒体画廊、条件显隐与本地交互控件。
+- **流式渐进渲染**：模型输出 `rich-ui` 代码块时自动增量解析已闭合节点，无闪烁呈现。
+- **宿主侧 Schema 校验工具**：自动注册 `rich_ui_validate` 工具与系统提示词，模型在输出前即可完成严格 JSON Schema 校验，不向用户暴露修复提示。
+- **安全可控**：纯 JSON 声明式渲染，拒绝 `eval` 与原型污染键（`__proto__` / `constructor` / `prototype`）。
+
+---
+
+## 安装方式
+
+### 1. 通过 npm 安装（推荐）
+
+在终端中运行（按需替换 `--profile` 为 `desktop` 或 `web`）：
+
+```bash
+dsh plugin --profile desktop add dsh-rich-ui-next
+```
+
+或者在 DeepSeek Harness 客户端的 **设置 → 插件** 中直接搜索/添加包名 `dsh-rich-ui-next`。
+
+### 2. 通过 GitHub 安装
+
+```bash
+dsh plugin --profile desktop add github:wphhyan/dsh-rich-ui-next
+```
+
+> [!NOTE]
+> 安装完成后，如客户端未自动加载新插件，请重启 DeepSeek Harness 客户端使其生效。
+
+---
+
+## 本地开发与验证
+
+需要 Node.js `>=22.19.0`：
+
+```bash
+git clone https://github.com/wphhyan/dsh-rich-ui-next.git
+cd dsh-rich-ui-next
+npm install
+
+# 启动本地组件预览页
+npm run dev
+
+# 构建宿主与客户端插件产物
+npm run build:plugin
+
+# 运行单元测试
+npm test
+```
+
+---
+
+## 致谢与协议
+
+- 原项目：[kyoukisu/dsh-rich-ui](https://github.com/kyoukisu/dsh-rich-ui)（MIT License）
+- 本项目沿用 [MIT License](LICENSE) 开源。
