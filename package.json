@@ -1,6 +1,6 @@
 {
   "name": "dsh-rich-ui-next",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "ChatGPT-style rich answers inside DeepSeek Harness (DSH 0.3+ compatible fork of dsh-rich-ui): entity panels, KPI cards, charts, tables, layers and local controls.",
   "author": "wphhyan",
   "license": "MIT",
@@ -10,12 +10,16 @@
   "exports": {
     ".": "./lib/host/index.js",
     "./client": "./lib/host/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
     "lib/host/index.js",
     "lib/host/client.js",
     "cordis.patch.yml",
+    "icon.svg",
+    "locale/*.json",
     "prompt-rich-ui",
     "README.md",
     "README.en.md",
@@ -65,10 +69,14 @@
     "check": "npm run build && npm run build:plugin && npm test && npm run test:browser"
   },
   "peerDependencies": {
+    "@deepseek-ai/schemastery": ">=3.18.0",
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0"
   },
   "peerDependenciesMeta": {
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    },
     "react": {
       "optional": true
     },

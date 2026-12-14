@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { GalleryImage } from "../core/schema";
+import { t } from "./i18n";
 import { Picture } from "./Picture";
 
 /**
@@ -30,7 +31,10 @@ export interface InlineGalleryProps {
  * navigation: no autoplay, and the region keeps a fixed shape so the text below
  * it cannot jump while frames change.
  */
-export function InlineGallery({ images, label }: InlineGalleryProps) {
+export const InlineGallery = React.memo(function InlineGallery({
+  images,
+  label,
+}: InlineGalleryProps) {
   const [index, setIndex] = useState(0);
   // A stable signature: parents rebuild the array on every render, and keying
   // the reset on identity would clear the frame the reader just chose.
@@ -70,7 +74,7 @@ export function InlineGallery({ images, label }: InlineGalleryProps) {
         >
           <button
             type="button"
-            aria-label="Previous image"
+            aria-label={t("prevImage")}
             disabled={current === 0}
             onClick={() => move(-1)}
           >
@@ -81,7 +85,7 @@ export function InlineGallery({ images, label }: InlineGalleryProps) {
           </output>
           <button
             type="button"
-            aria-label="Next image"
+            aria-label={t("nextImage")}
             disabled={current === images.length - 1}
             onClick={() => move(1)}
           >
@@ -91,4 +95,4 @@ export function InlineGallery({ images, label }: InlineGalleryProps) {
       )}
     </figure>
   );
-}
+});

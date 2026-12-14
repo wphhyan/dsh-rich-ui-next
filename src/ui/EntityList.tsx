@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Check, ChevronRight, ExternalLink } from "lucide-react";
 import type { Entity, RichNode } from "../core/schema";
+import { t } from "./i18n";
 import { Picture } from "./Picture";
 
 /**
@@ -33,9 +34,9 @@ function Sources({ entity }: { entity: Entity }) {
   if (!entity.sources?.length) return null;
   return (
     <span className="ru-entity-sources">
-      {entity.sources.map((source) => (
+      {entity.sources.map((source, idx) => (
         <a
-          key={source.url}
+          key={`${idx}:${source.url}`}
           href={source.url}
           target="_blank"
           rel="noopener noreferrer"
@@ -54,7 +55,7 @@ function Sources({ entity }: { entity: Entity }) {
  * density for a wide preview, the whole description and visible sources, so a
  * software shortlist can be judged without opening every panel.
  */
-export function EntityList({
+export const EntityList = React.memo(function EntityList({
   node,
   entities: pool,
   onOpen,
@@ -63,9 +64,12 @@ export function EntityList({
   entities: Entity[];
   onOpen: (id: string) => void;
 }) {
-  const entities = node.entityIds
-    .map((id) => pool.find((entry) => entry.id === id))
-    .filter((entry): entry is Entity => Boolean(entry));
+  const entities = useMemo(() => {
+    const byId = new Map(pool.map((entry) => [entry.id, entry]));
+    return node.entityIds
+      .map((id) => byId.get(id))
+      .filter((entry): entry is Entity => Boolean(entry));
+  }, [node.entityIds, pool]);
   if (entities.length === 0) return null;
   const layout = node.layout === "feature" ? "feature" : "compact";
   if (layout === "feature")
@@ -86,7 +90,7 @@ export function EntityList({
                   "feature",
                 )}`}
                 onClick={() => onOpen(entity.id)}
-                aria-label={`Details: ${entity.title}`}
+                aria-label={t("detailsFor", { title: entity.title })}
               >
                 <Picture
                   src={entity.image}
@@ -123,7 +127,7 @@ export function EntityList({
             type="button"
             className="ru-entity-row"
             onClick={() => onOpen(entity.id)}
-            aria-label={`Details: ${entity.title}`}
+            aria-label={t("detailsFor", { title: entity.title })}
           >
             {entity.image && (
               <Picture
@@ -149,4 +153,4 @@ export function EntityList({
       ))}
     </ul>
   );
-}
+});

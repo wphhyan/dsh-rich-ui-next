@@ -1824,3 +1824,73 @@ export function parseRichSpec(input: unknown): RichSpec {
       fail(`${ref.path}: Unknown entity: ${ref.id}`);
   return root as unknown as RichSpec;
 }
+
+export type ValidationOutcome =
+  | { valid: true; spec: RichSpec }
+  | { valid: false; errors: string[] };
+
+/**
+ * Multi-error validation wrapper for `rich_ui_validate`.
+ * Happy path runs `parseRichSpec` once with zero extra overhead. On failure,
+ * it probes entities and top-level nodes independently so an LLM can fix up to
+ * `maxErrors` mistakes in a single validation round-trip.
+ */
+export function validateRichSpec(
+  input: unknown,
+  maxErrors = 8,
+): ValidationOutcome {
+  try {
+    return { valid: true, spec: parseRichSpec(input) };
+  } catch (firstError) {
+    const firstMsg =
+      firstError instanceof Error ? firstError.message : String(firstError);
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      return { valid: false, errors: [firstMsg] };
+    }
+    const raw = input as Record<string, unknown>;
+    if (raw.version !== 1 || !Array.isArray(raw.nodes)) {
+      return { valid: false, errors: [firstMsg] };
+    }
+    const errors: string[] = [];
+    const seen = new Set<string>();
+    const push = (msg: string) => {
+      if (errors.length < maxErrors && !seen.has(msg)) {
+        seen.add(msg);
+        errors.push(msg);
+      }
+    };
+
+    // Probe each entity independently to collect per-entity schema errors.
+    const validEntities: unknown[] = [];
+    if (Array.isArray(raw.entities)) {
+      raw.entities.forEach((entity, idx) => {
+        try {
+          parseRichSpec({ version: 1, entities: [entity], nodes: [] });
+          validEntities.push(entity);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          push(msg.replace("$.entities[0]", `$.entities[${idx}]`));
+        }
+      });
+    }
+
+    // Probe each top-level node independently against valid entities.
+    const baseProbe: Record<string, unknown> = {
+      version: 1,
+      entities: validEntities,
+    };
+    if (raw.initialState !== undefined) baseProbe.initialState = raw.initialState;
+    raw.nodes.forEach((nodeItem, idx) => {
+      if (errors.length >= maxErrors) return;
+      try {
+        parseRichSpec({ ...baseProbe, nodes: [nodeItem] });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        push(msg.replace("$.nodes[0]", `$.nodes[${idx}]`));
+      }
+    });
+
+    if (errors.length === 0) push(firstMsg);
+    return { valid: false, errors };
+  }
+}

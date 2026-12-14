@@ -23,10 +23,10 @@ function LayerCard({ layer, depth }: { layer: Layer; depth: number }) {
       </div>
       {layer.items?.length ? (
         <ul className="ru-layer-items">
-          {layer.items.map((item) => {
+          {layer.items.map((item, idx) => {
             const ItemGlyph = item.icon ? resolveIcon(item.icon) : undefined;
             return (
-              <li key={item.label} data-tone={item.tone ?? "default"}>
+              <li key={`${idx}:${item.label}`} data-tone={item.tone ?? "default"}>
                 {ItemGlyph ? <ItemGlyph size={15} aria-hidden="true" /> : null}
                 <span>{item.label}</span>
                 {item.detail ? <small>{item.detail}</small> : null}
@@ -54,7 +54,11 @@ function LayerCard({ layer, depth }: { layer: Layer; depth: number }) {
 }
 
 /** Stacked architecture: boxes inside boxes, with members drawn as small chips. */
-export function Layers({ node }: { node: LayersNode }) {
+export const Layers = React.memo(function Layers({
+  node,
+}: {
+  node: LayersNode;
+}) {
   return (
     <figure className="ru-layers">
       <div className="ru-layers-stack">
@@ -72,4 +76,4 @@ export function Layers({ node }: { node: LayersNode }) {
       {node.caption ? <figcaption>{node.caption}</figcaption> : null}
     </figure>
   );
-}
+});

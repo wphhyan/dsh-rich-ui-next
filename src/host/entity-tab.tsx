@@ -1,6 +1,7 @@
 import React from "react";
 import type { Entity } from "../core/schema";
 import { EntityDetails } from "../ui/EntityDetails";
+import { t } from "../ui/i18n";
 
 export const ENTITY_TAB_KIND = "rich-ui-entity";
 export const ENTITY_TAB_ID = "dsh-rich-ui-next/entity";
@@ -148,13 +149,13 @@ export function makeEntityTabBody(
     const entity = params?.entity;
     const entities = params?.entities ?? (entity ? [entity] : []);
     if (!entity || typeof entity.id !== "string" || !entity.title)
-      return <p className="ru-empty">No entity data.</p>;
+      return <p className="ru-empty">{t("noEntityData")}</p>;
     return (
       <div data-rich-ui-root="">
         <section
           className="rich-ui ru-entity-tab"
           data-rich-ui-entity-tab=""
-          aria-label={`Details: ${entity.title}`}
+          aria-label={t("detailsFor", { title: entity.title })}
         >
           <EntityDetails
             entity={entity}
@@ -177,7 +178,7 @@ export function makeEntityTabBody(
 export function makeEntityTabTitle() {
   return function EntityTabTitle({ useTabInfo }: TabProps) {
     const entity = paramsOf(useTabInfo?.())?.entity;
-    return <>{entity?.title ?? "Entity"}</>;
+    return <>{entity?.title ?? t("entity")}</>;
   };
 }
 
@@ -285,7 +286,7 @@ export function installEntityTab(
           id: ENTITY_TAB_ID,
           kind: ENTITY_TAB_KIND,
           keepMounted: true,
-          title: () => "Entity",
+          title: () => t("entity"),
         });
         typeReady = true;
       } catch (error) {

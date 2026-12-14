@@ -13,11 +13,12 @@ This project is an actively maintained fork of [kyoukisu/dsh-rich-ui](https://gi
 
 ## Highlights
 
-- **DSH 0.3+ Ready**: Compatible with DeepSeek Harness `>=0.2.2-rc.1 <0.4.0` (verified against `0.3.0-rc.1`).
-- **Rich UI Components**: Entity cards & native right-sidebar Entity Tab, KPI metrics, charts, sortable/filterable tables, code blocks, galleries, tabs/layers, and local interactive controls.
-- **Streaming Progressive Rendering**: Incrementally parses closed JSON nodes during streaming without flicker.
-- **Host-side Schema Validation**: Registers the `rich_ui_validate` tool and system prompt contract so models validate `rich-ui` JSON before emitting fences.
-- **Safe by Design**: Strict JSON only — no `eval`, no executable payloads, and prototype-pollution guards.
+- **DSH 0.3+ Native**: Supports DeepSeek Harness `>=0.2.2-rc.1 <0.4.0` with zero runtime npm dependencies, plugin icon, localized metadata, and typed Settings controls (`promptMode`: default / on-demand / off, `validateTool` toggle).
+- **Fast Core & Streaming**: Fast-path `evaluate()` for scalars and trusted parsed specs, `WeakMap`-cached state persistence, single-pass optimistic streaming preview, and strict Lazy-CJS / HMR style isolation.
+- **Multi-Error Validation & In-Memory Help**: `rich_ui_validate` collects up to 8 path-annotated errors per pass and supports `helpFor` lookups without reading files outside the workspace.
+- **Rich Interactive Blocks**: Entity panels & right-sidebar tabs, KPI metrics, interactive charts (series toggles & donut tooltips), sortable/filterable tables with one-click Markdown & CSV copy, multi-language highlighted code blocks with word-wrap toggle, galleries, and local calculators (`if`, `coalesce`, `clamp`, `fixed`, date comparisons).
+- **Bilingual & Dark-Mode Ready**: Automatic Chinese / English UI localization and full DSH light/dark theme integration.
+- **Safe by Design**: Strict JSON only — no `eval`, no prototype pollution, and credential state-key guards.
 
 ---
 

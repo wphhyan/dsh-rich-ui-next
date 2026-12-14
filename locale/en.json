@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Rich UI Next",
+    "description": "Render interactive rich answers inside DeepSeek Harness: entity panels & right-sidebar detail tabs, KPI cards, interactive charts, sortable/filterable exportable tables, highlighted code blocks, and local calculators. Built for DSH 0.3+ with configurable prompt modes and multi-error schema validation."
+  }
+}

@@ -6,7 +6,7 @@ This is an out-of-tree Cordis bundle, not a Harness source patch. Target inspect
 
 - `src/host/index.ts`: Node plugin registers a structured-output instruction through `systemPrompt.section`, using `getSectionOrder('STRUCTURED_OUTPUT')`.
 - `src/host/client.tsx`: browser plugin exports `inject = ['sessions']`, `apply(ctx)` and a disposer. It mounts the actual `RichResponse` with a validated `RichSpec` and optional `onAction`.
-- `cordis.patch.yml`: inserts only `@kyoukisu/dsh-rich-ui` under `rich-ui`.
+- `cordis.patch.yml`: inserts only `dsh-rich-ui-next` under `rich-ui`.
 - `vite.plugin.config.ts`: emits Node ESM plus the **real DSH browser module protocol**, not an ES-module script. The latter calls `window.__ModuleLoader__.load({ id, factory(require) { …; return module.exports } })`.
 
 ### Why DOM, not a fictitious fence registry
@@ -31,7 +31,7 @@ The package owner must configure these fields (the adapter task does not edit th
 
 ```json
 {
-  "name": "@kyoukisu/dsh-rich-ui",
+  "name": "dsh-rich-ui-next",
   "type": "module",
   "main": "lib/host/index.js",
   "exports": {
@@ -81,7 +81,7 @@ printf 'Isolated host root: %s\n' "$TEST_ROOT"
 dsh --profile web --dump-config > "$TEST_ROOT/baseline.yml"
 # Profile-local symlink only. Core host bundles resolve from installation first.
 mkdir -p "$DSH_HOME/profiles/web/node_modules/@kyoukisu"
-ln -s "$PLUGIN_ROOT" "$DSH_HOME/profiles/web/node_modules/@kyoukisu/dsh-rich-ui"
+ln -s "$PLUGIN_ROOT" "$DSH_HOME/profiles/web/node_modules/dsh-rich-ui-next"
 # Overlay references the linked package; does not require plugin-manager install.
 dsh --profile web --patch "$PLUGIN_ROOT/cordis.patch.yml" --dump-config > "$TEST_ROOT/composed.yml"
 # Start from the empty workspace, not the real configuration repository.
@@ -91,7 +91,7 @@ dsh --profile web --patch "$PLUGIN_ROOT/cordis.patch.yml" --host 127.0.0.1 --por
 
 `HOST_ROOT` records provenance; the installed `dsh` executable already selects this store. If `dsh --version` changes, recheck the API before claiming compatibility. `--dump-config` initializes shipped profiles according to the inspected CLI boot contract. The symlink + explicit overlay avoid package-manager lifecycle scripts or profile dependency installation. If port 3189 is occupied, use another unused loopback port; never kill the existing listener. In an agent, run only the final command as a managed background job and record its job ID; stop that job, not a service unit. Treat `$TEST_ROOT` as evidence; do not delete it blindly.
 
-Open **http://127.0.0.1:3189/**, not the production GUI. Check the module ID appears in `window.__DSH_BOOT__` and fetch its exact advertised revision-bound combo URL (for example `/plugins/??@kyoukisu/dsh-rich-ui/client.js&rev=<boot-revision>`). Bare `/plugins/@kyoukisu/dsh-rich-ui` or unversioned URLs return 404 by design. In a fresh test session, ask the configured test model to output exactly:
+Open **http://127.0.0.1:3189/**, not the production GUI. Check the module ID appears in `window.__DSH_BOOT__` and fetch its exact advertised revision-bound combo URL (for example `/plugins/??dsh-rich-ui-next/client.js&rev=<boot-revision>`). Bare `/plugins/dsh-rich-ui-next` or unversioned URLs return 404 by design. In a fresh test session, ask the configured test model to output exactly:
 
 ````text
 ```rich-ui

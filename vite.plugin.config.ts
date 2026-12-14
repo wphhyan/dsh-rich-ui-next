@@ -123,7 +123,9 @@ export default defineConfig(({ mode }) => {
       },
       rollupOptions: {
         external: (specifier) =>
-          (node && specifier.startsWith("node:")) ||
+          (node &&
+            (specifier.startsWith("node:") ||
+              specifier === "@deepseek-ai/schemastery")) ||
           [
             "react",
             "react/jsx-runtime",

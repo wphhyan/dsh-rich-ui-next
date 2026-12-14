@@ -51,6 +51,7 @@ import { SortableTable } from "./blocks/Table";
 import { Layers } from "./blocks/Layers";
 import { InputField } from "./blocks/Field";
 import { Audio, Video } from "./blocks/Media";
+import { t } from "./i18n";
 import "./rich-ui.css";
 
 const TONE_ICONS = {
@@ -296,9 +297,9 @@ export function RichResponse({
         case "copy":
           try {
             await navigator.clipboard.writeText(String(ev(action.text)));
-            flashNotice("Copied");
+            flashNotice(t("copied"));
           } catch {
-            flashNotice("Copy failed");
+            flashNotice(t("copyFailed"));
           }
           break;
         case "open-url":
@@ -311,9 +312,9 @@ export function RichResponse({
       }
     } catch (error) {
       flashNotice(
-        `Action failed: ${
-          error instanceof Error ? error.message : "calculation error"
-        }.`,
+        `${t("actionFailed", {
+          reason: error instanceof Error ? error.message : "calculation error",
+        })}.`,
       );
     }
   };
@@ -643,7 +644,7 @@ export function RichResponse({
               type="button"
               className="ru-entity-card"
               onClick={() => openEntity(entity.id)}
-              aria-label={`Details: ${entity.title}`}
+              aria-label={t("detailsFor", { title: entity.title })}
             >
               {entity.image && (
                 <span className="ru-poster-frame">
@@ -660,7 +661,7 @@ export function RichResponse({
                   </span>
                 )}
                 <span className="ru-entity-open">
-                  Details <ArrowUpRight size={14} />
+                  {t("details")} <ArrowUpRight size={14} />
                 </span>
               </span>
             </button>
@@ -670,7 +671,7 @@ export function RichResponse({
     } catch {
       return (
         <p key={key} role="alert" className="ru-evaluation-error">
-          Could not compute this block.
+          {t("computeError")}
         </p>
       );
     }
@@ -681,7 +682,7 @@ export function RichResponse({
       ref={root}
       className={`rich-ui${entity ? " ru-has-detail" : ""}`}
       data-detail-mode={detailMode}
-      aria-label={spec.title ?? "Interactive response"}
+      aria-label={spec.title ?? t("interactiveResponse")}
     >
       {spec.title && <h2>{spec.title}</h2>}
       <div className="ru-response-body">{spec.nodes.map(render)}</div>
@@ -723,12 +724,16 @@ function Carousel({ children }: { children: React.ReactNode }) {
       <div className="ru-carousel-controls">
         <button
           type="button"
-          aria-label="Previous cards"
+          aria-label={t("prevCards")}
           onClick={() => move(-1)}
         >
           <ChevronLeft size={17} />
         </button>
-        <button type="button" aria-label="Next cards" onClick={() => move(1)}>
+        <button
+          type="button"
+          aria-label={t("nextCards")}
+          onClick={() => move(1)}
+        >
           <ChevronRight size={17} />
         </button>
       </div>
@@ -881,7 +886,7 @@ function EntityPanel({
       }
       if (event.key === "Tab") {
         const nodes = ref.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled),a[href],input,select,[tabindex="0"]',
+          'button:not(:disabled),a[href],input,select,textarea,details>summary,[tabindex="0"]',
         );
         if (!nodes?.length) return;
         const first = nodes[0],
@@ -930,7 +935,7 @@ function EntityPanel({
           <button
             ref={close}
             type="button"
-            aria-label="Close details"
+            aria-label={t("closeDetails")}
             onClick={onClose}
           >
             <X size={19} />

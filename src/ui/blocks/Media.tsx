@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import type { AudioNode, VideoNode } from "../../core/schema";
+import { t } from "../i18n";
 
 function Caption({ title, caption }: { title?: string; caption?: string }) {
   if (!title && !caption) return null;
@@ -25,9 +26,9 @@ function Unavailable({
   return (
     <figure className="ru-media">
       <div className="ru-media-fallback" role="alert">
-        <span>{kind} unavailable.</span>
+        <span>{t("mediaUnavailable", { kind })}</span>
         <a href={src} target="_blank" rel="noopener noreferrer">
-          Open the file
+          {t("openFile")}
         </a>
       </div>
       <Caption title={title} caption={caption} />
@@ -38,15 +39,15 @@ function Unavailable({
 /** Direct media files only: https URLs validated by the schema, no autoplay,
  * no tracking scripts and no third-party embed frames. A failed source keeps a
  * link instead of leaving an unexplained blank player. */
-export function Video({ node }: { node: VideoNode }) {
+export const Video = React.memo(function Video({ node }: { node: VideoNode }) {
   // A new source deserves a fresh attempt; a boolean latch would keep the old
   // failure forever when a corrected document reuses this position.
   const [failedSrc, setFailedSrc] = useState<string>();
-  const label = node.title ?? node.caption ?? "Video";
+  const label = node.title ?? node.caption ?? t("video");
   if (failedSrc === node.src)
     return (
       <Unavailable
-        kind="Video"
+        kind={t("video")}
         src={node.src}
         title={node.title}
         caption={node.caption}
@@ -67,22 +68,22 @@ export function Video({ node }: { node: VideoNode }) {
       <Caption title={node.title} caption={node.caption} />
     </figure>
   );
-}
+});
 
-export function Audio({ node }: { node: AudioNode }) {
+export const Audio = React.memo(function Audio({ node }: { node: AudioNode }) {
   const [failedSrc, setFailedSrc] = useState<string>();
-  const label = node.title ?? node.caption ?? "Audio";
+  const label = node.title ?? node.caption ?? t("audio");
   if (failedSrc === node.src)
     return (
       <Unavailable
-        kind="Audio"
+        kind={t("audio")}
         src={node.src}
         title={node.title}
         caption={node.caption}
       />
     );
   return (
-    <figure className="ru-media ru-media-audio">
+    <figure className="ru-media">
       <audio
         className="ru-media-audio-player"
         src={node.src}
@@ -94,4 +95,4 @@ export function Audio({ node }: { node: AudioNode }) {
       <Caption title={node.title} caption={node.caption} />
     </figure>
   );
-}
+});

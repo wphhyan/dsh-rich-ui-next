@@ -1,10 +1,22 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseRichSpec, type RichSpec } from "../core/schema";
+import {
+  parseRichSpec,
+  validateRichSpec,
+  type RichSpec,
+} from "../core/schema";
 
 export const name = "dsh-rich-ui-next";
 export const inject = ["systemPrompt", "tools"];
+
+export type PromptMode = "default" | "on-demand" | "off";
+
+export interface PluginConfig {
+  promptMode?: PromptMode;
+  validateTool?: boolean;
+}
 
 type Disposable = (() => void) | { dispose?: () => void } | undefined | void;
 
@@ -16,6 +28,59 @@ function releaseDisposable(handle: Disposable): void {
     /* Best-effort teardown on host unload. */
   }
 }
+
+/**
+ * Load `@deepseek-ai/schemastery` when running inside DSH 0.3 so settings UI
+ * renders typed controls. Gracefully returns undefined in standalone tests.
+ */
+function buildConfigSchema(): unknown {
+  try {
+    const req = createRequire(import.meta.url);
+    const paths = process.env.DSH_INSTALL_DIR
+      ? [process.env.DSH_INSTALL_DIR]
+      : undefined;
+    const resolved = req.resolve(
+      "@deepseek-ai/schemastery",
+      paths ? { paths } : undefined,
+    );
+    const mod = req(resolved) as { default?: unknown };
+    const z = (mod.default ?? mod) as {
+      object: (shape: Record<string, unknown>) => unknown;
+      union: (items: unknown[]) => {
+        default: (v: unknown) => { description: (d: string) => unknown };
+      };
+      const: (v: unknown) => { description: (d: string) => unknown };
+      boolean: () => {
+        default: (v: boolean) => { description: (d: string) => unknown };
+      };
+    };
+    if (typeof z?.object !== "function") return undefined;
+    return z.object({
+      promptMode: z
+        .union([
+          z.const("default").description("默认智能启用（推荐）"),
+          z
+            .const("on-demand")
+            .description("按需触发（仅在要求卡片/看板/对比时使用，节省 Token）"),
+          z
+            .const("off")
+            .description("关闭提示词注入（仅保留客户端渲染器，零额外 Token）"),
+        ])
+        .default("default")
+        .description("系统提示词注入策略；修改后新对话立即生效。"),
+      validateTool: z
+        .boolean()
+        .default(true)
+        .description(
+          "注册 rich_ui_validate 预校验工具，帮助模型在输出前修正 Schema 错误。",
+        ),
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+export const Config = buildConfigSchema();
 
 interface HostContext {
   systemPrompt: {
@@ -60,6 +125,24 @@ export interface ValidateTool {
 
 const MAX_DOCUMENT = 256_000;
 
+/** Compact in-memory schema cheat-sheets so models never need to read outside the workspace. */
+export const SCHEMA_HELP: Readonly<Record<string, string>> = Object.freeze({
+  chart:
+    'chart: {type:"chart", kind:"bar"|"line"|"area"|"donut"|"scatter", unit?, xUnit?, caption?, data?:[{label,value}], categories?:string[], series?:[{label,values:Expr[]}], points?:[{x,y,label?}]}. Use data OR categories+series (never both; donut uses data only; scatter uses points only).',
+  table:
+    'table: {type:"table", columns:[{key,label,align?:"left"|"right"|"center",format?:"text"|"number"|"status"|"progress",tones?:Record<string,Tone>,max?,tone?}], rows:[Record<colKey,Expr>], sortable?, filterable?, filterPlaceholder?, caption?, empty?}.',
+  stat: 'stat: {type:"stat", label, value:Expr, delta?:Expr, deltaLabel?, hint?, tone?:"success"|"warning"|"danger"|"accent", icon?}. progress: {type:"progress", value:Expr, max?, label?, tone?, showValue?}. status: {type:"status", label, tone?}.',
+  controls:
+    'Controls declare stateKey + initialState match: input(inputType?:"text"|"number"|"date"), select/radio/segmented(options:[{label,value}]), slider(min,max,step?), switch, checkbox(label), tabs(tabs:[{id,label,icon?,children}]). button action: set|toggle|reset|open-entity|close-entity|copy|open-url|send-message.',
+  entities:
+    'entities[]: {id, kind, title, subtitle?, description?, image?, images?:(url|{src,alt,caption})[], facts?:[{label,value}], cast?:[{name,role?,image?}], sources?:[{title,url}], related?:id[], badge?:{label,tone?}, thumbShape?:"poster"|"square"|"landscape", galleryLayout?:"paired"|"single"}. Display with entity-list(entityIds,layout?:"compact"|"feature") or entity-ref(entityId).',
+  expr: 'Expr: scalar | {state:"key"} | {op, args:Expr[]}. Ops: add, sub, mul, div, mod, pow(<=1000), min, max, clamp(v,lo,hi), abs, round(x,d?), fixed(x,d?), floor, ceil, eq, ne, gt, gte, lt, lte(supports YYYY-MM-DD), and, or, not, if(cond,then,else), coalesce(...), concat(...), format(tpl,...).',
+  layout:
+    'Layout: stack/row/grid/card({children,gap?,columns?(grid/row 1..12),title?}), carousel({children}), conditional({when:Expr,children,elseChildren?}), popover({label,children}), tooltip({label,text}), diagram({steps:[{id,label,detail?,tone?,connector?,depth?:0|1|2}],direction?,caption?}), layers({layers:[{title,detail?,icon?,tone?,items?|layers?}],caption?}), callout({content,title?,tone?:"info"|"success"|"warning"|"error"|"danger"}), divider({label?}), meta({items:[{text,icon?}]}).',
+  media:
+    'Media (http/https only): image({src,alt,caption?}), image-group({alt, src?:url[] | items?:[{src,alt,caption?}], label?, presentation?:"button"|"gallery"}), video({src,poster?,title?,caption?}), audio({src,title?,caption?}), code({code,language?,title?,lineNumbers?}).',
+});
+
 function formatJsonError(document: string, error: unknown): string {
   const trimmed = document.trimStart();
   if (trimmed.startsWith("```")) {
@@ -82,7 +165,7 @@ function formatJsonError(document: string, error: unknown): string {
   return msg;
 }
 
-function parseDocument(document: string): RichSpec {
+function parseJsonString(document: string): unknown {
   if (document.length > MAX_DOCUMENT)
     throw new Error(
       `Document is longer than ${MAX_DOCUMENT} characters; split the answer or shorten the text.`,
@@ -102,33 +185,33 @@ function parseDocument(document: string): RichSpec {
       "Document was JSON-stringified twice; pass a raw JSON object string instead of a quoted JSON string.",
     );
   }
-  return parseRichSpec(value);
+  return value;
 }
 
 /**
  * Real validation channel for the model. The browser sees only rendered DOM,
  * so it cannot call a tool or edit the conversation. This host-side tool closes
  * that gap the right way: the model validates the exact document before it
- * emits the fence, and a rejection is a tool result rather than a visible user
- * message.
+ * emits the fence, and a rejection returns up to 8 path-annotated errors in one
+ * round-trip (or an inline schema cheat-sheet via `helpFor`).
  */
 export function buildValidateTool(): ValidateTool {
   return {
     name: "rich_ui_validate",
     description:
-      "Validate a complete rich-ui v1 JSON document before sending it as a ```rich-ui fence — the default format for product, film, anime, book or place collections, comparisons, dashboards and local calculators. Pass the exact JSON object as a string in document, without the fence markers. Returns {valid:true,title?,nodes,entities} or {valid:false,error}. Fix the reported field and validate again. Call it only immediately before sending a block, not to decide whether rich-ui fits. This is a tool call, not a chat message: it does not ask the user, does not edit the answer, and leaves no repair prompt in the conversation.",
+      "Validate a complete rich-ui v1 JSON document before sending it as a ```rich-ui fence — the default format for product, film, anime, book or place collections, comparisons, dashboards and local calculators. Pass the exact JSON object as a string in document, without the fence markers. Returns {valid:true,title?,nodes,entities} or {valid:false,error,errors?}. Fix all reported fields and validate again. You may also pass helpFor (chart|table|stat|controls|entities|expr|layout|media) to inspect node fields without reading disk files. This is a tool call, not a chat message.",
     timeoutMs: 5000,
     isConcurrencySafe: () => true,
     presentCall: (args) => {
-      const doc =
-        typeof args === "object" &&
-        args !== null &&
-        typeof (args as { document?: unknown }).document === "string"
-          ? (args as { document: string }).document
-          : "";
-      return doc
-        ? `Validate rich-ui (${doc.length} chars)`
-        : "Validate rich-ui document";
+      if (typeof args === "object" && args !== null) {
+        const helpFor = (args as { helpFor?: unknown }).helpFor;
+        if (typeof helpFor === "string" && helpFor)
+          return `rich-ui schema help: ${helpFor}`;
+        const doc = (args as { document?: unknown }).document;
+        if (typeof doc === "string" && doc)
+          return `Validate rich-ui (${doc.length} chars)`;
+      }
+      return "Validate rich-ui document";
     },
     presentResult: (_args, value) => {
       if (typeof value !== "object" || value === null) return "Validated";
@@ -137,11 +220,17 @@ export function buildValidateTool(): ValidateTool {
         nodes?: number;
         entities?: number;
         error?: string;
+        errors?: string[];
+        help?: string;
       };
+      if (res.help) return "Returned rich-ui schema reference";
       if (res.valid) {
         return `Valid rich-ui (${res.nodes ?? 0} nodes, ${res.entities ?? 0} entities)`;
       }
-      return `Invalid rich-ui: ${res.error ?? "schema error"}`;
+      const count = res.errors?.length ?? 1;
+      return count > 1
+        ? `Invalid rich-ui (${count} errors): ${res.errors?.[0] ?? res.error ?? "schema error"}`
+        : `Invalid rich-ui: ${res.error ?? "schema error"}`;
     },
     parameters: {
       type: "object",
@@ -151,8 +240,13 @@ export function buildValidateTool(): ValidateTool {
           description:
             "Complete rich-ui JSON document, version 1, as a string. Maximum 256000 characters.",
         },
+        helpFor: {
+          type: "string",
+          enum: Object.keys(SCHEMA_HELP),
+          description:
+            "Optional topic name to retrieve concise schema fields in memory without reading disk files.",
+        },
       },
-      required: ["document"],
     },
     output: {
       schema: {
@@ -160,6 +254,8 @@ export function buildValidateTool(): ValidateTool {
         properties: {
           valid: { type: "boolean" },
           error: { type: "string" },
+          errors: { type: "array", items: { type: "string" } },
+          help: { type: "string" },
           title: { type: "string" },
           nodes: { type: "integer" },
           entities: { type: "integer" },
@@ -170,30 +266,47 @@ export function buildValidateTool(): ValidateTool {
     },
     async execute(args, exec) {
       exec.signal?.throwIfAborted();
-      if (
-        typeof args !== "object" ||
-        args === null ||
-        typeof (args as { document?: unknown }).document !== "string"
-      )
+      if (typeof args !== "object" || args === null)
         throw new Error("document must be a string");
-      const document = (args as { document: string }).document;
+      const { document, helpFor } = args as {
+        document?: unknown;
+        helpFor?: unknown;
+      };
+      if (typeof helpFor === "string" && document === undefined) {
+        const topic = helpFor.toLowerCase();
+        const help = Object.hasOwn(SCHEMA_HELP, topic)
+          ? SCHEMA_HELP[topic]
+          : `Unknown topic "${helpFor}". Available topics: ${Object.keys(SCHEMA_HELP).join(", ")}`;
+        return { valid: true, help };
+      }
+      if (typeof document !== "string")
+        throw new Error("document must be a string");
+      let value: unknown;
       try {
-        const spec = parseDocument(document);
+        value = parseJsonString(document);
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message.slice(0, 1000)
+            : String(error).slice(0, 1000);
+        return { valid: false, error: message, errors: [message] };
+      }
+      const outcome = validateRichSpec(value, 8);
+      if (outcome.valid) {
+        const spec = outcome.spec;
         return {
           valid: true,
           ...(spec.title === undefined ? {} : { title: spec.title }),
           nodes: countNodes(spec),
           entities: spec.entities?.length ?? 0,
         };
-      } catch (error) {
-        return {
-          valid: false,
-          error:
-            error instanceof Error
-              ? error.message.slice(0, 1000)
-              : String(error).slice(0, 1000),
-        };
       }
+      const combined = outcome.errors.join("; ").slice(0, 1000);
+      return {
+        valid: false,
+        error: combined,
+        errors: outcome.errors.map((e) => e.slice(0, 300)),
+      };
     },
   };
 }
@@ -227,27 +340,47 @@ const PROMPT_PATH = resolve(SKILL_DIR, "prompt.md");
 /**
  * The contract is part of the system prompt, not a lazily loaded skill: rich-ui
  * is a frequent output shape, and a skill lookup per answer costs more than the
- * text. Reference files stay on disk and are opened only when a block was
- * rejected or an unfamiliar node is needed; their absolute paths are part of
- * the prompt so the model never has to guess where they are.
+ * text. Models can also call `rich_ui_validate({ helpFor })` in memory instead
+ * of reading out-of-workspace files.
  */
-export function buildSection(hasTool = true): string {
+export function buildSection(
+  hasTool = true,
+  mode: Exclude<PromptMode, "off"> = "default",
+): string {
   const body = readFileSync(PROMPT_PATH, "utf8").trim();
-  return [
-    "Use a fenced rich-ui block for collections and comparisons by default: product, film, anime, book or place lists, dashboards, quotes and calculators. Keep single facts and short explanations as prose. This language is NOT dsh-ui.",
-    body,
-    `Reference files, opened only if a block was rejected or you need an unfamiliar node: ${SKILL_DIR}/references/schema.md and ${SKILL_DIR}/references/examples.md. Do not read them pre-emptively.`,
-    hasTool
-      ? "The host registers the `rich_ui_validate` tool. Call it once with the exact document before emitting each rich-ui block, fix any reported error, and send the validated document. The tool returns a schema error as a tool result; no user-visible repair message exists."
-      : "No `rich_ui_validate` tool is registered on this host. Do not call it; check the document against the reference files and send only a complete valid block.",
-  ].join("\n\n");
+  const lead =
+    mode === "on-demand"
+      ? "Use a fenced rich-ui block when the user asks for a visual layout, dashboard, calculator, comparison card, or rich collection. Otherwise keep ordinary replies in concise prose or Markdown. This language is NOT dsh-ui."
+      : "Use a fenced rich-ui block for collections and comparisons by default: product, film, anime, book or place lists, dashboards, quotes and calculators. Keep single facts and short explanations as prose. This language is NOT dsh-ui.";
+  const refs = hasTool
+    ? `Need fields? Call \`rich_ui_validate({helpFor:"chart"|"table"|"stat"|"controls"|"entities"|"expr"|"layout"|"media"})\` (disk refs: ${SKILL_DIR}/references/schema.md, ${SKILL_DIR}/references/examples.md).`
+    : `Reference files (only if needed): ${SKILL_DIR}/references/schema.md and ${SKILL_DIR}/references/examples.md.`;
+  const toolLine = hasTool
+    ? "The host registers the `rich_ui_validate` tool. Call it once with the exact document before emitting each rich-ui block, fix any reported error, and send the validated document. The tool returns schema errors as a tool result; no user-visible repair message exists."
+    : "No `rich_ui_validate` tool is registered on this host. Do not call it; check the document against the reference files and send only a complete valid block.";
+  return [lead, body, refs, toolLine].join("\n\n");
 }
 
-export function apply(ctx: HostContext): (() => void) | undefined {
+function readOption<T>(config: PluginConfig | undefined, key: keyof PluginConfig, fallback: T): T {
+  const raw = config?.[key] as unknown;
+  const val =
+    typeof raw === "object" && raw !== null && "get" in raw && typeof (raw as { get?: unknown }).get === "function"
+      ? (raw as { get: () => unknown }).get()
+      : raw;
+  return (val === undefined ? fallback : val) as T;
+}
+
+export function apply(
+  ctx: HostContext,
+  config?: PluginConfig,
+): (() => void) | undefined {
+  const promptMode = readOption<PromptMode>(config, "promptMode", "default");
+  const enableTool = readOption<boolean>(config, "validateTool", true);
+
   // Register first: the prompt must not promise a tool that this host refused.
   let disposeTool: Disposable;
   let hasTool = false;
-  if (ctx.tools?.register) {
+  if (enableTool && ctx.tools?.register) {
     try {
       disposeTool = ctx.tools.register(buildValidateTool());
       hasTool = true;
@@ -256,20 +389,22 @@ export function apply(ctx: HostContext): (() => void) | undefined {
     }
   }
   let disposePrompt: Disposable;
-  try {
-    const order =
-      typeof ctx.systemPrompt.getSectionOrder === "function"
-        ? ctx.systemPrompt.getSectionOrder("STRUCTURED_OUTPUT")
-        : 9900;
-    disposePrompt = ctx.systemPrompt.section({
-      name: "rich-ui:fence",
-      order: Number.isFinite(order) ? order : 9900,
-      text: buildSection(hasTool),
-      interpolate: false,
-    });
-  } catch (error) {
-    releaseDisposable(disposeTool);
-    throw error;
+  if (promptMode !== "off") {
+    try {
+      const order =
+        typeof ctx.systemPrompt.getSectionOrder === "function"
+          ? ctx.systemPrompt.getSectionOrder("STRUCTURED_OUTPUT")
+          : 9900;
+      disposePrompt = ctx.systemPrompt.section({
+        name: "rich-ui:fence",
+        order: Number.isFinite(order) ? order : 9900,
+        text: buildSection(hasTool, promptMode),
+        interpolate: false,
+      });
+    } catch (error) {
+      releaseDisposable(disposeTool);
+      throw error;
+    }
   }
   if (!disposePrompt && !disposeTool) return undefined;
   return () => {
@@ -277,3 +412,5 @@ export function apply(ctx: HostContext): (() => void) | undefined {
     releaseDisposable(disposeTool);
   };
 }
+
+export { parseRichSpec };

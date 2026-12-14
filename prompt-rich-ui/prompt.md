@@ -12,7 +12,7 @@ Use the matching node when the answer has that shape:
 - a budget, quote or configurator → controls with `stateKey` and `computed`;
 - a process or architecture → `diagram` or `layers`.
 
-Use prose for one fact, one instruction, code, or a short paragraph with nothing to compare. If the user explicitly asks for a table, use the `table` node inside rich-ui, not a Markdown table.
+Use prose for one fact, instruction, code, or short paragraph. Honour explicit user requests for plain Markdown or text; otherwise prefer a rich-ui `table` for comparisons.
 
 Never answer a collection with a Markdown table or a plain bullet list: it cannot carry photos, prices, facts or a detail panel. A single item with no image, price or fact can stay prose.
 
@@ -30,7 +30,7 @@ Success: one valid block with the items the user asked about, `valid:true`, and 
 
 ## Validate before sending
 
-Call `rich_ui_validate` once with the complete document as a string in `document`, without fence markers. It returns `{valid:true,...}` or `{valid:false,error}`. Fix the named field and validate again. Stop after two failed validations: drop optional nodes (charts, cast, related, extra sections), keep the core entity list, and validate once more. Never send an invalid block; after a third failure, answer in prose.
+Call `rich_ui_validate` once with the JSON string in `document` (no fences). It returns `{valid:true,...}` or `{valid:false,error,errors?}` (up to 8 path errors at once). Fix all errors and revalidate; for node fields call `rich_ui_validate({helpFor:"chart"|"table"|"stat"|"controls"|"entities"|"expr"|"layout"|"media"})`. Stop after two failed validations: drop optional nodes, keep the core list, retry once, then answer in prose.
 
 The call is a tool result, not a chat message, and it leaves no repair prompt. Never emit `[rich-ui-repair]`.
 
@@ -58,7 +58,7 @@ An icon, logo, promo banner or store graphic is not a screenshot. Use a real scr
 
 ## Local interaction
 
-Declare `initialState`; an initial value must fit its control (the option value, a boolean, an in-range step-aligned number, a tab id). Controls sharing a `stateKey` must declare the same domain: identical range and step, option values or tab ids. Do not pair a slider with a free number input on one key. An expression is a scalar, `{"state":"x"}` or a bounded operator tree such as `{"op":"mul","args":[{"state":"x"},12]}`; never executable source or interpolation. Use `computed` for calculated output and `conditional` for local visibility. Local `set`, `toggle`, `reset` and tab controls need no model turn.
+Declare `initialState`; an initial value must fit its control (the option value, a boolean, an in-range step-aligned number, a tab id). Controls sharing a `stateKey` must declare the same domain: identical range and step, option values or tab ids. Do not pair a slider with a free number input on one key. An expression is a scalar, `{"state":"x"}` or a bounded operator tree (arithmetic, `pow` up to ±1000, `round`, `fixed`, `clamp`, `if`, `coalesce`, comparisons including `YYYY-MM-DD`, `and`/`or`/`not`, `concat`/`format`); never executable source or interpolation. Use `computed` for calculated output and `conditional` for local visibility. Local `set`, `toggle`, `reset` and tab controls need no model turn.
 
 A button needs an action object such as `{"type":"toggle","key":"details"}`. `set` and `toggle` must fit the control domain. Reserve `send-message` for an explicit request that needs the model, label its consequence, and note that it is delivered as ordinary user text. Copy and open-url have browser side effects; never imply they ran before a click. There is no arbitrary fetch or network action.
 

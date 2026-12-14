@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "富交互视图 (Rich UI Next)",
+    "description": "在 DeepSeek Harness 对话中直接渲染实体详情卡片、右侧栏详情页、KPI 指标板、交互图表、可排序筛选导出表格、语法高亮代码块与本地计算器。适配 DSH 0.3+，支持按需提示词模式与多错误一次性 Schema 校验。"
+  }
+}

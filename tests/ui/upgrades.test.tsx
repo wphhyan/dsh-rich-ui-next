@@ -5,17 +5,24 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { evaluate } from "../../src/core/evaluator";
-import { parseRichSpec } from "../../src/core/schema";
+import { parseRichSpec, validateRichSpec } from "../../src/core/schema";
 import { apply as applyClient, isRichFence } from "../../src/host/client";
-import { buildValidateTool } from "../../src/host/index";
+import { apply as applyHost, buildValidateTool } from "../../src/host/index";
 import { Diagnostic, explain } from "../../src/ui/Diagnostic";
 import { EntityDetails } from "../../src/ui/EntityDetails";
+import { EntityList } from "../../src/ui/EntityList";
+import { InlineGallery } from "../../src/ui/Gallery";
 import { setRichUiLocale } from "../../src/ui/i18n";
 import { resolveIcon } from "../../src/ui/icons";
 import { Inline } from "../../src/ui/inline";
 import { Picture } from "../../src/ui/Picture";
 import { Chart } from "../../src/ui/blocks/Chart";
 import { CodeBlock, tokenize } from "../../src/ui/blocks/CodeBlock";
+import {
+  formatTableCsv,
+  formatTableMarkdown,
+  SortableTable,
+} from "../../src/ui/blocks/Table";
 
 async function mount(node: React.ReactElement) {
   const host = document.createElement("div");
@@ -311,5 +318,154 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
     );
     expect(diagView.host.textContent).toContain("富交互块未能解析");
     await diagView.unmount();
+  });
+
+  it("collects multiple path-annotated errors in one validateRichSpec / rich_ui_validate call", async () => {
+    const multiBad = {
+      version: 1,
+      nodes: [
+        { type: "stat", label: "KPI", value: 1, tone: "purple" },
+        { type: "text", content: "ok" },
+        { type: "heading", content: "bad" },
+      ],
+    };
+    const outcome = validateRichSpec(multiBad);
+    expect(outcome.valid).toBe(false);
+    if (!outcome.valid) {
+      expect(outcome.errors.length).toBe(2);
+      expect(outcome.errors[0]).toContain("$.nodes[0].tone");
+      expect(outcome.errors[1]).toContain("$.nodes[2].type");
+    }
+
+    const tool = buildValidateTool();
+    const res = await tool.execute({ document: JSON.stringify(multiBad) }, {});
+    expect(res.valid).toBe(false);
+    expect(Array.isArray(res.errors)).toBe(true);
+    expect((res.errors as string[]).length).toBe(2);
+  });
+
+  it("returns in-memory schema help via rich_ui_validate({ helpFor }) without reading disk", async () => {
+    const tool = buildValidateTool();
+    const chartHelp = await tool.execute({ helpFor: "chart" }, {});
+    expect(chartHelp.valid).toBe(true);
+    expect(String(chartHelp.help)).toContain("scatter");
+
+    const exprHelp = await tool.execute({ helpFor: "expr" }, {});
+    expect(exprHelp.valid).toBe(true);
+    expect(String(exprHelp.help)).toContain("coalesce");
+    expect(tool.presentCall?.({ helpFor: "chart" })).toContain("chart");
+  });
+
+  it("respects DSH 0.3 plugin config promptMode (default/on-demand/off) and validateTool flag", () => {
+    const section = vi.fn((_arg: { text: string }) => () => {});
+    const register = vi.fn(() => () => {});
+    const ctx = {
+      systemPrompt: { getSectionOrder: () => 9000, section },
+      tools: { register },
+    };
+
+    const offDispose = applyHost(ctx, {
+      promptMode: "off",
+      validateTool: false,
+    });
+    expect(section).not.toHaveBeenCalled();
+    expect(register).not.toHaveBeenCalled();
+    expect(offDispose).toBeUndefined();
+
+    const onDemandDispose = applyHost(ctx, {
+      promptMode: { get: () => "on-demand" } as unknown as "on-demand",
+      validateTool: { get: () => true } as unknown as boolean,
+    });
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(section).toHaveBeenCalledTimes(1);
+    expect(String(section.mock.calls[0]![0].text)).toContain(
+      "when the user asks for a visual layout",
+    );
+    onDemandDispose?.();
+  });
+
+  it("formats Table CSV/Markdown safely and supports filter clear + 50-row collapse/expand", async () => {
+    const cols = [
+      { key: "name", label: "Name" },
+      { key: "note", label: "Note", align: "right" as const },
+    ];
+    const sampleRows = [
+      { cells: [{ text: 'A, "quoted"' }, { text: "a | b" }] },
+    ];
+    expect(formatTableCsv(cols, sampleRows)).toBe(
+      'Name,Note\n"A, ""quoted""",a | b',
+    );
+    expect(formatTableMarkdown(cols, sampleRows)).toContain(
+      "| --- | ---: |",
+    );
+    expect(formatTableMarkdown(cols, sampleRows)).toContain("a \\| b");
+
+    const manyRows = Array.from({ length: 60 }, (_, idx) => ({
+      name: `Row ${idx + 1}`,
+      note: idx + 1,
+    }));
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const view = await mount(
+      <SortableTable
+        node={{
+          type: "table",
+          columns: cols,
+          rows: manyRows,
+          filterable: true,
+        }}
+        state={{}}
+      />,
+    );
+    expect(view.host.querySelectorAll("tbody tr")).toHaveLength(50);
+    const expandBtn = view.host.querySelector<HTMLButtonElement>(
+      ".ru-table-expand",
+    );
+    expect(expandBtn?.textContent).toContain("60");
+    await act(async () => expandBtn!.click());
+    expect(view.host.querySelectorAll("tbody tr")).toHaveLength(60);
+
+    const mdBtn = view.host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Copy Markdown"]',
+    );
+    await act(async () => mdBtn!.click());
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(String(writeText.mock.calls[0]![0])).toContain("| Row 1 | 1 |");
+    await view.unmount();
+  });
+
+  it("localizes EntityList and InlineGallery aria labels into Chinese", async () => {
+    setRichUiLocale("zh");
+    const listView = await mount(
+      <EntityList
+        node={{ type: "entity-list", entityIds: ["e1"] }}
+        entities={[{ id: "e1", kind: "工具", title: "DeepSeek" }]}
+        onOpen={() => {}}
+      />,
+    );
+    expect(
+      listView.host.querySelector("button")?.getAttribute("aria-label"),
+    ).toBe("详情：DeepSeek");
+    await listView.unmount();
+
+    const galView = await mount(
+      <InlineGallery
+        images={[
+          { src: "https://example.org/1.png", alt: "图1" },
+          { src: "https://example.org/2.png", alt: "图2" },
+        ]}
+      />,
+    );
+    expect(
+      galView.host.querySelector('button[aria-label="上一张图片"]'),
+    ).toBeTruthy();
+    expect(
+      galView.host.querySelector('button[aria-label="下一张图片"]'),
+    ).toBeTruthy();
+    await galView.unmount();
   });
 });

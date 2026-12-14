@@ -1,5 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, Search } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Check,
+  Copy,
+  Search,
+  X,
+} from "lucide-react";
 import type { Scalar, TableColumn, TableNode, Tone } from "../../core/schema";
 import { evaluate } from "../../core/evaluator";
 import { localeTag, t } from "../i18n";
@@ -8,6 +16,8 @@ import { formatNumber } from "./Metrics";
 type CellTone = Exclude<Tone, "default">;
 type Cell = { value: Scalar; text: string; tone?: CellTone };
 type IndexedRow = { id: number; cells: Cell[] };
+
+const ROW_COLLAPSE_LIMIT = 50;
 
 function percentOf(column: TableColumn, value: Scalar): number {
   const max = column.max && column.max > 0 ? column.max : 100;
@@ -39,6 +49,42 @@ function compare(left: Scalar, right: Scalar, loc: string): number {
   if (typeof left === "boolean" || typeof right === "boolean")
     return Number(left) - Number(right);
   return String(left).localeCompare(String(right), loc, { numeric: true });
+}
+
+function csvCell(value: string): string {
+  if (/[",\r\n]/.test(value)) return `"${value.replaceAll('"', '""')}"`;
+  return value;
+}
+
+export function formatTableCsv(
+  columns: readonly TableColumn[],
+  rows: readonly { cells: readonly { text: string }[] }[],
+): string {
+  const head = columns.map((c) => csvCell(c.label)).join(",");
+  const body = rows.map((row) =>
+    row.cells.map((cell) => csvCell(cell.text)).join(","),
+  );
+  return [head, ...body].join("\n");
+}
+
+function mdCell(value: string): string {
+  return value.replaceAll("|", "\\|").replace(/\r?\n/g, " ");
+}
+
+export function formatTableMarkdown(
+  columns: readonly TableColumn[],
+  rows: readonly { cells: readonly { text: string }[] }[],
+): string {
+  const head = `| ${columns.map((c) => mdCell(c.label)).join(" | ")} |`;
+  const sep = `| ${columns
+    .map((c) =>
+      c.align === "right" ? "---:" : c.align === "center" ? ":---:" : "---",
+    )
+    .join(" | ")} |`;
+  const body = rows.map(
+    (row) => `| ${row.cells.map((cell) => mdCell(cell.text)).join(" | ")} |`,
+  );
+  return [head, sep, ...body].join("\n");
 }
 
 /** Horizontal scroll frame. The hint is a visual affordance only: it appears
@@ -106,6 +152,11 @@ export const SortableTable = React.memo(function SortableTable({
 }) {
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const [copiedKind, setCopiedKind] = useState<"csv" | "md" | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(timer.current), []);
+
   const loc = localeTag();
   const rows = useMemo<IndexedRow[]>(
     () =>
@@ -157,6 +208,27 @@ export const SortableTable = React.memo(function SortableTable({
   );
   if (rows.length === 0)
     return <p className="ru-empty">{node.empty ?? t("noData")}</p>;
+
+  const renderedRows =
+    !expanded && visible.length > ROW_COLLAPSE_LIMIT
+      ? visible.slice(0, ROW_COLLAPSE_LIMIT)
+      : visible;
+
+  const copyExport = async (kind: "csv" | "md") => {
+    try {
+      const payload =
+        kind === "csv"
+          ? formatTableCsv(node.columns, visible)
+          : formatTableMarkdown(node.columns, visible);
+      await navigator.clipboard.writeText(payload);
+      setCopiedKind(kind);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopiedKind(null), 2000);
+    } catch {
+      setCopiedKind(null);
+    }
+  };
+
   const table = (
     <TableFrame label={node.caption ?? "Table"}>
       <table>
@@ -222,7 +294,7 @@ export const SortableTable = React.memo(function SortableTable({
           </tr>
         </thead>
         <tbody>
-          {visible.map((row) => (
+          {renderedRows.map((row) => (
             <tr key={row.id}>
               {node.columns.map((column, cell) => {
                 const value = row.cells[cell]!;
@@ -291,27 +363,86 @@ export const SortableTable = React.memo(function SortableTable({
       </table>
     </TableFrame>
   );
-  if (!node.filterable) return table;
+
+  const exportButtons = (
+    <div className="ru-table-exports">
+      <button
+        type="button"
+        className="ru-table-export-btn"
+        onClick={() => void copyExport("md")}
+        aria-label={t("copyMarkdown")}
+        title={copiedKind === "md" ? t("copied") : t("copyMarkdown")}
+      >
+        {copiedKind === "md" ? (
+          <Check size={12} aria-hidden="true" />
+        ) : (
+          <Copy size={12} aria-hidden="true" />
+        )}
+        <span>{copiedKind === "md" ? t("copied") : "MD"}</span>
+      </button>
+      <button
+        type="button"
+        className="ru-table-export-btn"
+        onClick={() => void copyExport("csv")}
+        aria-label={t("copyCsv")}
+        title={copiedKind === "csv" ? t("copied") : t("copyCsv")}
+      >
+        {copiedKind === "csv" ? (
+          <Check size={12} aria-hidden="true" />
+        ) : (
+          <Copy size={12} aria-hidden="true" />
+        )}
+        <span>{copiedKind === "csv" ? t("copied") : "CSV"}</span>
+      </button>
+    </div>
+  );
+
   return (
     <div className="ru-table-block">
       <div className="ru-table-toolbar">
-        <label className="ru-table-filter">
-          <Search size={14} aria-hidden="true" />
-          <input
-            type="search"
-            value={query}
-            aria-label="Filter the table"
-            placeholder={node.filterPlaceholder ?? t("filterPlaceholder")}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-        {query.trim() !== "" && (
-          <span className="ru-table-count" role="status">
-            {t("rowCount", { visible: visible.length, total: rows.length })}
-          </span>
+        {node.filterable ? (
+          <>
+            <label className="ru-table-filter">
+              <Search size={14} aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                aria-label="Filter the table"
+                placeholder={node.filterPlaceholder ?? t("filterPlaceholder")}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              {query !== "" && (
+                <button
+                  type="button"
+                  className="ru-table-clear"
+                  aria-label={t("clearFilter")}
+                  onClick={() => setQuery("")}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              )}
+            </label>
+            {query.trim() !== "" && (
+              <span className="ru-table-count" role="status">
+                {t("rowCount", { visible: visible.length, total: rows.length })}
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="ru-table-spacer" />
         )}
+        {exportButtons}
       </div>
       {table}
+      {!expanded && visible.length > ROW_COLLAPSE_LIMIT && (
+        <button
+          type="button"
+          className="ru-table-expand"
+          onClick={() => setExpanded(true)}
+        >
+          {t("showMoreRows", { total: visible.length })}
+        </button>
+      )}
     </div>
   );
 });
