@@ -2983,6 +2983,263 @@ button.ru-inline-entity:hover {
 .ru-layer[data-tone="muted"] {
   border-left: 3px solid var(--ru-border-strong);
 }
+
+/* v1.0 Accordion, Timeline, Chart SVG copy & Image Zoom ------------------- */
+.ru-accordion {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ru-border);
+  border-radius: 12px;
+  background: var(--ru-bg);
+  overflow: hidden;
+}
+.ru-accordion-item + .ru-accordion-item {
+  border-top: 1px solid var(--ru-border);
+}
+.ru-accordion-heading {
+  margin: 0;
+  font: inherit;
+}
+.ru-accordion-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ru-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.ru-accordion-trigger:hover {
+  background: var(--ru-surface);
+}
+.ru-accordion-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ru-accordion-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.ru-accordion-subtitle {
+  font-size: 12.5px;
+  color: var(--ru-muted);
+}
+.ru-accordion-chevron {
+  flex-shrink: 0;
+  color: var(--ru-muted);
+  transition: transform 150ms ease;
+}
+.ru-accordion-item[data-open="true"] .ru-accordion-chevron {
+  transform: rotate(180deg);
+}
+.ru-accordion-body {
+  padding: 4px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ru-timeline {
+  margin: 0;
+}
+.ru-timeline-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 4px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: relative;
+}
+.ru-timeline-item {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 12px;
+  position: relative;
+}
+.ru-timeline-item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 24px;
+  bottom: -16px;
+  width: 2px;
+  background: var(--ru-border);
+}
+.ru-timeline-marker {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ru-accent-soft);
+  color: var(--ru-accent);
+  border: 1px solid var(--ru-accent);
+  z-index: 1;
+}
+.ru-timeline-marker > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: currentColor;
+  display: block;
+}
+.ru-timeline-item[data-tone="success"] .ru-timeline-marker {
+  background: var(--ru-success-soft);
+  color: var(--ru-success);
+  border-color: var(--ru-success);
+}
+.ru-timeline-item[data-tone="warning"] .ru-timeline-marker {
+  background: var(--ru-warning-soft);
+  color: var(--ru-warning);
+  border-color: var(--ru-warning);
+}
+.ru-timeline-item[data-tone="danger"] .ru-timeline-marker {
+  background: var(--ru-danger-soft);
+  color: var(--ru-danger);
+  border-color: var(--ru-danger);
+}
+.ru-timeline-item[data-tone="info"] .ru-timeline-marker {
+  background: var(--ru-info-soft);
+  color: var(--ru-info);
+  border-color: var(--ru-info);
+}
+.ru-timeline-item[data-tone="muted"] .ru-timeline-marker {
+  background: var(--ru-surface);
+  color: var(--ru-muted);
+  border-color: var(--ru-border-strong);
+}
+.ru-timeline-content {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 1px;
+  min-width: 0;
+}
+.ru-timeline-time {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ru-muted);
+}
+.ru-timeline-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ru-ink);
+  line-height: 1.4;
+}
+.ru-timeline-detail {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ru-ink-soft);
+  line-height: 1.5;
+}
+.ru-timeline figcaption {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--ru-caption-ink);
+}
+
+.ru-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.ru-chart-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--ru-border);
+  border-radius: 6px;
+  background: var(--ru-surface);
+  color: var(--ru-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+.ru-chart-copy:hover {
+  color: var(--ru-ink);
+  border-color: var(--ru-border-strong);
+}
+
+.ru-entity-list-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ru-image-zoom-trigger {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.ru-zoom-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 78%);
+  backdrop-filter: blur(4px);
+}
+.ru-zoom-frame {
+  position: relative;
+  max-width: min(92vw, 1080px);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.ru-zoom-photo {
+  max-width: 100%;
+  max-height: 82vh;
+  object-fit: contain;
+  border-radius: 10px;
+  box-shadow: 0 18px 48px rgb(0 0 0 / 45%);
+}
+.ru-zoom-close {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 22%);
+  background: rgb(24 24 27 / 88%);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.ru-zoom-caption {
+  margin: 0;
+  color: #f3f4f6;
+  font-size: 13px;
+  text-align: center;
+}
+.ru-carousel-controls button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
 .ru-axis-line {
   stroke: var(--ru-border-strong);
   stroke-width: 1;

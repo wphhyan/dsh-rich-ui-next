@@ -186,6 +186,35 @@ export interface EntityListNode extends NodeBase {
   entityIds: string[];
   /** `feature` trades density for a wide preview and the full description. */
   layout?: "compact" | "feature";
+  /** Client-side search box across entity title, subtitle, description, kind and badge. */
+  searchable?: boolean;
+  searchPlaceholder?: string;
+}
+export interface AccordionItem {
+  id: string;
+  title: string;
+  subtitle?: string;
+  defaultOpen?: boolean;
+  children: RichNode[];
+}
+export interface AccordionNode extends NodeBase {
+  type: "accordion";
+  items: AccordionItem[];
+  /** Allow multiple sections open simultaneously; defaults to true. */
+  multiple?: boolean;
+}
+export interface TimelineItem {
+  id: string;
+  time: string;
+  title: string;
+  detail?: string;
+  tone?: Exclude<Tone, "default">;
+  icon?: string;
+}
+export interface TimelineNode extends NodeBase {
+  type: "timeline";
+  items: TimelineItem[];
+  caption?: string;
 }
 export interface ImageNode extends NodeBase {
   type: "image";
@@ -466,6 +495,9 @@ export function collectStateDomains(spec: RichSpec): Map<string, StateDomain> {
           });
           for (const tab of node.tabs) walk(tab.children);
           break;
+        case "accordion":
+          for (const item of node.items) walk(item.children);
+          break;
         case "conditional":
           walk(node.children);
           if (node.elseChildren) walk(node.elseChildren);
@@ -516,7 +548,7 @@ export interface ScatterPoint {
 }
 export interface ChartNode extends NodeBase {
   type: "chart";
-  kind: "bar" | "line" | "area" | "donut" | "scatter";
+  kind: "bar" | "horizontal-bar" | "line" | "area" | "donut" | "scatter";
   /** Scatter mode: raw numeric points instead of categories. */
   points?: ScatterPoint[];
   /** X-axis label for scatter, e.g. "price". */
@@ -529,6 +561,8 @@ export interface ChartNode extends NodeBase {
   /** Shown on the value axis and in tooltips, e.g. "$" or "$k". */
   unit?: string;
   caption?: string;
+  /** For line/area charts: set false to fit tight non-zero ranges instead of anchoring at 0. */
+  zeroBaseline?: boolean;
 }
 export interface CalloutNode extends NodeBase {
   type: "callout";
@@ -561,6 +595,8 @@ export type RichNode =
   | ProgressNode
   | StatusNode
   | DiagramNode
+  | AccordionNode
+  | TimelineNode
   | VideoNode
   | AudioNode
   | LayersNode
@@ -1387,7 +1423,10 @@ export function parseRichSpec(input: unknown): RichSpec {
         break;
       }
       case "entity-list": {
-        check(["entityIds"], ["layout"]);
+        check(
+          ["entityIds"],
+          ["layout", "searchable", "searchPlaceholder"],
+        );
         if (!Array.isArray(o.entityIds) || o.entityIds.length === 0)
           fail(`${path}.entityIds: Entity list cannot be empty`);
         arr(
@@ -1403,6 +1442,90 @@ export function parseRichSpec(input: unknown): RichSpec {
         );
         if (o.layout !== undefined)
           choice(o.layout, ["compact", "feature"], `${path}.layout`);
+        if (o.searchable !== undefined && typeof o.searchable !== "boolean")
+          fail(`${path}.searchable: Expected boolean`);
+        if (o.searchPlaceholder !== undefined) {
+          str(o.searchPlaceholder, `${path}.searchPlaceholder`);
+          if (o.searchable !== true)
+            fail(`${path}.searchPlaceholder: searchPlaceholder needs searchable`);
+        }
+        break;
+      }
+      case "accordion": {
+        check(["items"], ["multiple"]);
+        if (o.multiple !== undefined && typeof o.multiple !== "boolean")
+          fail(`${path}.multiple: Expected boolean`);
+        if (!Array.isArray(o.items) || o.items.length === 0)
+          fail(`${path}.items: Accordion needs items`);
+        if ((o.items as unknown[]).length > 20)
+          fail(`${path}.items: Too many accordion items (max 20)`);
+        const ids = new Set<string>();
+        arr(
+          o.items,
+          (entry, i) => {
+            const ap = `${path}.items[${i}]`;
+            const item = obj(entry, ap);
+            fields(
+              item,
+              ["id", "title", "children"],
+              ["subtitle", "defaultOpen"],
+              ap,
+            );
+            ident(item.id, `${ap}.id`);
+            if (ids.has(item.id as string))
+              fail(`${ap}.id: Duplicate accordion item id "${item.id as string}"`);
+            ids.add(item.id as string);
+            str(item.title, `${ap}.title`);
+            if (item.subtitle !== undefined)
+              str(item.subtitle, `${ap}.subtitle`);
+            if (
+              item.defaultOpen !== undefined &&
+              typeof item.defaultOpen !== "boolean"
+            )
+              fail(`${ap}.defaultOpen: Expected boolean`);
+            arr(
+              item.children,
+              (child, j) => node(child, `${ap}.children[${j}]`),
+              `${ap}.children`,
+            );
+          },
+          `${path}.items`,
+        );
+        break;
+      }
+      case "timeline": {
+        check(["items"], ["caption"]);
+        if (o.caption !== undefined) str(o.caption, `${path}.caption`);
+        if (!Array.isArray(o.items) || o.items.length === 0)
+          fail(`${path}.items: Timeline needs items`);
+        if ((o.items as unknown[]).length > 24)
+          fail(`${path}.items: Too many timeline items (max 24)`);
+        const ids = new Set<string>();
+        arr(
+          o.items,
+          (entry, i) => {
+            const tp = `${path}.items[${i}]`;
+            const item = obj(entry, tp);
+            fields(
+              item,
+              ["id", "time", "title"],
+              ["detail", "tone", "icon"],
+              tp,
+            );
+            ident(item.id, `${tp}.id`);
+            if (ids.has(item.id as string))
+              fail(`${tp}.id: Duplicate timeline item id "${item.id as string}"`);
+            ids.add(item.id as string);
+            str(item.time, `${tp}.time`);
+            str(item.title, `${tp}.title`);
+            if (item.detail !== undefined) str(item.detail, `${tp}.detail`);
+            if (item.tone !== undefined)
+              choice(item.tone, BRIGHT_TONES, `${tp}.tone`);
+            if (item.icon !== undefined)
+              iconName(item.icon, `${tp}.icon`, "timeline icon");
+          },
+          `${path}.items`,
+        );
         break;
       }
       case "image":
@@ -1668,13 +1791,20 @@ export function parseRichSpec(input: unknown): RichSpec {
             "unit",
             "xUnit",
             "caption",
+            "zeroBaseline",
           ],
         );
         choice(
           o.kind,
-          ["bar", "line", "area", "donut", "scatter"],
+          ["bar", "horizontal-bar", "line", "area", "donut", "scatter"],
           `${path}.kind`,
         );
+        if (o.zeroBaseline !== undefined) {
+          if (typeof o.zeroBaseline !== "boolean")
+            fail(`${path}.zeroBaseline: Expected boolean`);
+          if (o.kind !== "line" && o.kind !== "area")
+            fail(`${path}.zeroBaseline: zeroBaseline requires kind: line or area`);
+        }
         if (o.kind === "scatter") {
           if (
             o.data !== undefined ||

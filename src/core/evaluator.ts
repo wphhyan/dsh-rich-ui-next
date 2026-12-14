@@ -297,6 +297,9 @@ export function getInitialState(
           set(node.stateKey, node.tabs[0]?.id ?? null);
           for (const tab of node.tabs) walk(tab.children);
           break;
+        case "accordion":
+          for (const item of node.items) walk(item.children);
+          break;
       }
       if ("children" in node) walk(node.children);
       if (node.type === "conditional" && node.elseChildren)

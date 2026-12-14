@@ -1,7 +1,7 @@
-import React, { useMemo } from "react";
-import { Check, ChevronRight, ExternalLink } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { Check, ChevronRight, ExternalLink, Search, X } from "lucide-react";
 import type { Entity, RichNode } from "../core/schema";
-import { t } from "./i18n";
+import { localeTag, t } from "./i18n";
 import { Picture } from "./Picture";
 
 /**
@@ -64,18 +64,43 @@ export const EntityList = React.memo(function EntityList({
   entities: Entity[];
   onOpen: (id: string) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const loc = localeTag();
   const entities = useMemo(() => {
     const byId = new Map(pool.map((entry) => [entry.id, entry]));
     return node.entityIds
       .map((id) => byId.get(id))
       .filter((entry): entry is Entity => Boolean(entry));
   }, [node.entityIds, pool]);
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase(loc);
+    if (!needle) return entities;
+    return entities.filter((entity) => {
+      const hay = [
+        entity.title,
+        entity.subtitle ?? "",
+        entity.description ?? "",
+        entity.kind,
+        entity.badge?.label ?? "",
+      ]
+        .join(" ")
+        .toLocaleLowerCase(loc);
+      return hay.includes(needle);
+    });
+  }, [entities, query, loc]);
+
   if (entities.length === 0) return null;
   const layout = node.layout === "feature" ? "feature" : "compact";
-  if (layout === "feature")
-    return (
+
+  const list =
+    visible.length === 0 ? (
+      <p className="ru-empty" role="status">
+        {t("nothingFound")}
+      </p>
+    ) : layout === "feature" ? (
       <ul className="ru-entity-rows" data-layout="feature">
-        {entities.map((entity) => (
+        {visible.map((entity) => (
           <li
             key={entity.id}
             className="ru-entity-feature"
@@ -118,39 +143,73 @@ export const EntityList = React.memo(function EntityList({
           </li>
         ))}
       </ul>
-    );
-  return (
-    <ul className="ru-entity-rows" data-layout="compact">
-      {entities.map((entity) => (
-        <li key={entity.id}>
-          <button
-            type="button"
-            className="ru-entity-row"
-            onClick={() => onOpen(entity.id)}
-            aria-label={t("detailsFor", { title: entity.title })}
-          >
-            {entity.image && (
-              <Picture
-                src={entity.image}
-                alt=""
-                className={thumbClass(entity, "compact")}
-              />
-            )}
-            <span className="ru-entity-row-meta">
-              <span className="ru-eyebrow">{entity.kind}</span>
-              <strong>{entity.title}</strong>
-              {entity.subtitle && <span>{entity.subtitle}</span>}
-              {entity.description && (
-                <span className="ru-entity-row-description">
-                  {entity.description}
-                </span>
+    ) : (
+      <ul className="ru-entity-rows" data-layout="compact">
+        {visible.map((entity) => (
+          <li key={entity.id}>
+            <button
+              type="button"
+              className="ru-entity-row"
+              onClick={() => onOpen(entity.id)}
+              aria-label={t("detailsFor", { title: entity.title })}
+            >
+              {entity.image && (
+                <Picture
+                  src={entity.image}
+                  alt=""
+                  className={thumbClass(entity, "compact")}
+                />
               )}
-              {entity.badge && <Badge entity={entity} />}
-            </span>
-            <ChevronRight size={18} aria-hidden="true" />
-          </button>
-        </li>
-      ))}
-    </ul>
+              <span className="ru-entity-row-meta">
+                <span className="ru-eyebrow">{entity.kind}</span>
+                <strong>{entity.title}</strong>
+                {entity.subtitle && <span>{entity.subtitle}</span>}
+                {entity.description && (
+                  <span className="ru-entity-row-description">
+                    {entity.description}
+                  </span>
+                )}
+                {entity.badge && <Badge entity={entity} />}
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    );
+
+  if (!node.searchable) return list;
+
+  return (
+    <div className="ru-entity-list-block">
+      <div className="ru-table-toolbar">
+        <label className="ru-table-filter">
+          <Search size={14} aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            aria-label={t("searchEntities")}
+            placeholder={node.searchPlaceholder ?? t("searchEntities")}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          {query !== "" && (
+            <button
+              type="button"
+              className="ru-table-clear"
+              aria-label={t("clearFilter")}
+              onClick={() => setQuery("")}
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
+          )}
+        </label>
+        {query.trim() !== "" && (
+          <span className="ru-table-count" role="status">
+            {t("rowCount", { visible: visible.length, total: entities.length })}
+          </span>
+        )}
+      </div>
+      {list}
+    </div>
   );
 });

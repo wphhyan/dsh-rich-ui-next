@@ -15,6 +15,7 @@ import { InlineGallery } from "../../src/ui/Gallery";
 import { setRichUiLocale } from "../../src/ui/i18n";
 import { resolveIcon } from "../../src/ui/icons";
 import { Inline } from "../../src/ui/inline";
+import { RichResponse } from "../../src/ui/RichResponse";
 import { Picture } from "../../src/ui/Picture";
 import { Chart } from "../../src/ui/blocks/Chart";
 import { CodeBlock, tokenize } from "../../src/ui/blocks/CodeBlock";
@@ -467,5 +468,223 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
       galView.host.querySelector('button[aria-label="下一张图片"]'),
     ).toBeTruthy();
     await galView.unmount();
+  });
+
+  it("renders v1.0 accordion with single/multi toggle and initializes nested controls", async () => {
+    const spec = parseRichSpec({
+      version: 1,
+      initialState: { agree: true },
+      nodes: [
+        {
+          type: "accordion",
+          multiple: false,
+          items: [
+            {
+              id: "faq1",
+              title: "First question",
+              subtitle: "Summary",
+              defaultOpen: true,
+              children: [{ type: "checkbox", stateKey: "agree", label: "Confirmed" }],
+            },
+            {
+              id: "faq2",
+              title: "Second question",
+              children: [{ type: "text", content: "Second body" }],
+            },
+          ],
+        },
+      ],
+    });
+    const view = await mount(<RichResponse spec={spec} parsedSpec={spec} />);
+    const buttons = view.host.querySelectorAll<HTMLButtonElement>(
+      ".ru-accordion-trigger",
+    );
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]!.getAttribute("aria-expanded")).toBe("true");
+    expect(buttons[1]!.getAttribute("aria-expanded")).toBe("false");
+    expect(view.host.textContent).toContain("Confirmed");
+
+    // multiple=false collapses the first panel when opening the second.
+    await act(async () => buttons[1]!.click());
+    expect(buttons[0]!.getAttribute("aria-expanded")).toBe("false");
+    expect(buttons[1]!.getAttribute("aria-expanded")).toBe("true");
+    expect(view.host.textContent).toContain("Second body");
+    await view.unmount();
+
+    expect(() =>
+      parseRichSpec({
+        version: 1,
+        nodes: [{ type: "accordion", items: [] }],
+      }),
+    ).toThrow(/Accordion needs items/);
+  });
+
+  it("renders v1.0 timeline with semantic tones, icons, and validates duplicates/unsafe icons", async () => {
+    const spec = parseRichSpec({
+      version: 1,
+      nodes: [
+        {
+          type: "timeline",
+          caption: "Release cadence",
+          items: [
+            {
+              id: "m1",
+              time: "2026-10",
+              title: "Alpha",
+              detail: "Initial prototype",
+              tone: "info",
+              icon: "rocket",
+            },
+            {
+              id: "m2",
+              time: "2026-12",
+              title: "v1.0 GA",
+              tone: "success",
+            },
+          ],
+        },
+      ],
+    });
+    const view = await mount(<RichResponse spec={spec} parsedSpec={spec} />);
+    expect(view.host.querySelectorAll(".ru-timeline-item")).toHaveLength(2);
+    expect(view.host.textContent).toContain("Release cadence");
+    expect(view.host.textContent).toContain("v1.0 GA");
+    await view.unmount();
+
+    expect(() =>
+      parseRichSpec({
+        version: 1,
+        nodes: [
+          {
+            type: "timeline",
+            items: [{ id: "a", time: "now", title: "X", icon: "__proto__" }],
+          },
+        ],
+      }),
+    ).toThrow(/Invalid timeline icon/);
+  });
+
+  it("supports horizontal-bar charts, zeroBaseline:false on line charts, and SVG copy", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const hbarSpec = parseRichSpec({
+      version: 1,
+      nodes: [
+        {
+          type: "chart",
+          kind: "horizontal-bar",
+          unit: "分",
+          data: [
+            { label: "深度求索 DeepSeek-R1", value: 96 },
+            { label: "对比基准模型", value: 88 },
+          ],
+        },
+      ],
+    });
+    const hbarView = await mount(
+      <RichResponse spec={hbarSpec} parsedSpec={hbarSpec} />,
+    );
+    expect(hbarView.host.textContent).toContain("深度求索");
+    const svgBtn = hbarView.host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Copy SVG"]',
+    );
+    await act(async () => svgBtn!.click());
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(String(writeText.mock.calls[0]![0])).toContain(
+      'xmlns="http://www.w3.org/2000/svg"',
+    );
+    await hbarView.unmount();
+
+    const tightLine = parseRichSpec({
+      version: 1,
+      nodes: [
+        {
+          type: "chart",
+          kind: "line",
+          zeroBaseline: false,
+          data: [
+            { label: "Mon", value: 98.2 },
+            { label: "Tue", value: 98.5 },
+            { label: "Wed", value: 98.4 },
+          ],
+        },
+      ],
+    });
+    const lineView = await mount(
+      <RichResponse spec={tightLine} parsedSpec={tightLine} />,
+    );
+    const axisLabels = [...lineView.host.querySelectorAll(".ru-axis")].map(
+      (el) => el.textContent,
+    );
+    expect(axisLabels).not.toContain("0");
+    await lineView.unmount();
+
+    expect(() =>
+      parseRichSpec({
+        version: 1,
+        nodes: [
+          {
+            type: "chart",
+            kind: "bar",
+            zeroBaseline: false,
+            data: [{ label: "A", value: 1 }],
+          },
+        ],
+      }),
+    ).toThrow(/zeroBaseline requires kind: line or area/);
+  });
+
+  it("filters searchable EntityList locally and supports click-to-zoom on standalone Image", async () => {
+    const spec = parseRichSpec({
+      version: 1,
+      entities: [
+        { id: "a", kind: "Model", title: "DeepSeek R1", subtitle: "Reasoning" },
+        { id: "b", kind: "Tool", title: "Antigravity", subtitle: "Agent" },
+      ],
+      nodes: [
+        {
+          type: "entity-list",
+          entityIds: ["a", "b"],
+          searchable: true,
+          searchPlaceholder: "Find tool…",
+        },
+        {
+          type: "image",
+          src: "https://example.org/hero.png",
+          alt: "Architecture diagram",
+          caption: "Full system view",
+        },
+      ],
+    });
+    const view = await mount(<RichResponse spec={spec} parsedSpec={spec} />);
+    expect(view.host.querySelectorAll(".ru-entity-row")).toHaveLength(2);
+    const input = view.host.querySelector<HTMLInputElement>(
+      'input[placeholder="Find tool…"]',
+    )!;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!;
+    await act(async () => {
+      setter.call(input, "deepseek");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(view.host.querySelectorAll(".ru-entity-row")).toHaveLength(1);
+    expect(view.host.textContent).toContain("DeepSeek R1");
+
+    const zoomBtn = view.host.querySelector<HTMLButtonElement>(
+      ".ru-image-zoom-trigger",
+    )!;
+    await act(async () => zoomBtn.click());
+    expect(document.querySelector(".ru-zoom-backdrop")).toBeTruthy();
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(document.querySelector(".ru-zoom-backdrop")).toBeNull();
+    await view.unmount();
   });
 });

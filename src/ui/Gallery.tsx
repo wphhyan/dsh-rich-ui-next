@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { GalleryImage } from "../core/schema";
 import { t } from "./i18n";
-import { Picture } from "./Picture";
+import { ZoomableImage } from "./ZoomableImage";
 
 /**
  * Accepts both entity image forms and guarantees accessible text for every
@@ -27,9 +27,9 @@ export interface InlineGalleryProps {
 }
 
 /**
- * One frame at a time with its own caption. Arrows and a counter are the only
- * navigation: no autoplay, and the region keeps a fixed shape so the text below
- * it cannot jump while frames change.
+ * One frame at a time with its own caption and click-to-zoom lightbox. Arrows
+ * and a counter are the only navigation: no autoplay, and the region keeps a
+ * fixed shape so the text below it cannot jump while frames change.
  */
 export const InlineGallery = React.memo(function InlineGallery({
   images,
@@ -48,10 +48,11 @@ export const InlineGallery = React.memo(function InlineGallery({
   return (
     <figure className="ru-gallery" aria-label={label}>
       <div className="ru-gallery-frame">
-        <Picture
+        <ZoomableImage
           key={`${current}:${frame.src}`}
           src={frame.src}
           alt={frame.alt}
+          caption={frame.caption}
           className="ru-gallery-photo"
         />
       </div>

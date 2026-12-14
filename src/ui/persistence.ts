@@ -92,6 +92,9 @@ function rules(spec: RichSpec): Map<string, ((v: Scalar) => boolean)[]> {
           add(node.stateKey, (v) => node.tabs.some((t) => t.id === v));
           node.tabs.forEach((t) => walk(t.children));
           break;
+        case "accordion":
+          node.items.forEach((item) => walk(item.children));
+          break;
         case "slider":
           add(node.stateKey, (v) => {
             if (

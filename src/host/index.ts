@@ -128,17 +128,17 @@ const MAX_DOCUMENT = 256_000;
 /** Compact in-memory schema cheat-sheets so models never need to read outside the workspace. */
 export const SCHEMA_HELP: Readonly<Record<string, string>> = Object.freeze({
   chart:
-    'chart: {type:"chart", kind:"bar"|"line"|"area"|"donut"|"scatter", unit?, xUnit?, caption?, data?:[{label,value}], categories?:string[], series?:[{label,values:Expr[]}], points?:[{x,y,label?}]}. Use data OR categories+series (never both; donut uses data only; scatter uses points only).',
+    'chart: {type:"chart", kind:"bar"|"horizontal-bar"|"line"|"area"|"donut"|"scatter", unit?, xUnit?, caption?, zeroBaseline?(line/area), data?:[{label,value}], categories?:string[], series?:[{label,values:Expr[]}], points?:[{x,y,label?}]}. Use horizontal-bar for long category labels; use data OR categories+series.',
   table:
     'table: {type:"table", columns:[{key,label,align?:"left"|"right"|"center",format?:"text"|"number"|"status"|"progress",tones?:Record<string,Tone>,max?,tone?}], rows:[Record<colKey,Expr>], sortable?, filterable?, filterPlaceholder?, caption?, empty?}.',
   stat: 'stat: {type:"stat", label, value:Expr, delta?:Expr, deltaLabel?, hint?, tone?:"success"|"warning"|"danger"|"accent", icon?}. progress: {type:"progress", value:Expr, max?, label?, tone?, showValue?}. status: {type:"status", label, tone?}.',
   controls:
     'Controls declare stateKey + initialState match: input(inputType?:"text"|"number"|"date"), select/radio/segmented(options:[{label,value}]), slider(min,max,step?), switch, checkbox(label), tabs(tabs:[{id,label,icon?,children}]). button action: set|toggle|reset|open-entity|close-entity|copy|open-url|send-message.',
   entities:
-    'entities[]: {id, kind, title, subtitle?, description?, image?, images?:(url|{src,alt,caption})[], facts?:[{label,value}], cast?:[{name,role?,image?}], sources?:[{title,url}], related?:id[], badge?:{label,tone?}, thumbShape?:"poster"|"square"|"landscape", galleryLayout?:"paired"|"single"}. Display with entity-list(entityIds,layout?:"compact"|"feature") or entity-ref(entityId).',
+    'entities[]: {id, kind, title, subtitle?, description?, image?, images?:(url|{src,alt,caption})[], facts?:[{label,value}], cast?:[{name,role?,image?}], sources?:[{title,url}], related?:id[], badge?:{label,tone?}, thumbShape?:"poster"|"square"|"landscape", galleryLayout?:"paired"|"single"}. Display with entity-list(entityIds,layout?:"compact"|"feature",searchable?,searchPlaceholder?) or entity-ref(entityId).',
   expr: 'Expr: scalar | {state:"key"} | {op, args:Expr[]}. Ops: add, sub, mul, div, mod, pow(<=1000), min, max, clamp(v,lo,hi), abs, round(x,d?), fixed(x,d?), floor, ceil, eq, ne, gt, gte, lt, lte(supports YYYY-MM-DD), and, or, not, if(cond,then,else), coalesce(...), concat(...), format(tpl,...).',
   layout:
-    'Layout: stack/row/grid/card({children,gap?,columns?(grid/row 1..12),title?}), carousel({children}), conditional({when:Expr,children,elseChildren?}), popover({label,children}), tooltip({label,text}), diagram({steps:[{id,label,detail?,tone?,connector?,depth?:0|1|2}],direction?,caption?}), layers({layers:[{title,detail?,icon?,tone?,items?|layers?}],caption?}), callout({content,title?,tone?:"info"|"success"|"warning"|"error"|"danger"}), divider({label?}), meta({items:[{text,icon?}]}).',
+    'Layout: stack/row/grid/card({children,gap?,columns?(grid/row 1..12),title?}), carousel({children}), accordion({items:[{id,title,subtitle?,defaultOpen?,children}],multiple?}), timeline({items:[{id,time,title,detail?,tone?,icon?}],caption?}), conditional({when:Expr,children,elseChildren?}), popover({label,children}), tooltip({label,text}), diagram({steps:[{id,label,detail?,tone?,connector?,depth?:0|1|2}],direction?,caption?}), layers({layers:[{title,detail?,icon?,tone?,items?|layers?}],caption?}), callout({content,title?,tone?:"info"|"success"|"warning"|"error"|"danger"}), divider({label?}), meta({items:[{text,icon?}]}).',
   media:
     'Media (http/https only): image({src,alt,caption?}), image-group({alt, src?:url[] | items?:[{src,alt,caption?}], label?, presentation?:"button"|"gallery"}), video({src,poster?,title?,caption?}), audio({src,title?,caption?}), code({code,language?,title?,lineNumbers?}).',
 });
@@ -324,6 +324,8 @@ function countNodes(spec: RichSpec): number {
       }
       if (node.type === "tabs")
         for (const tab of node.tabs) visit(tab.children);
+      if (node.type === "accordion")
+        for (const item of node.items) visit(item.children);
     }
   };
   visit(spec.nodes);

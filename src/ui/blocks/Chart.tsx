@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from "react";
+import { Check, Copy } from "lucide-react";
 import { evaluate } from "../../core/evaluator";
 import type { ChartNode, Scalar } from "../../core/schema";
 import { t } from "../i18n";
@@ -46,10 +47,18 @@ function allValues(series: Series[]): number[] {
   return series.flatMap((s) => s.values).filter((v) => Number.isFinite(v));
 }
 
-function ticksFor(min: number, max: number, count = 5) {
-  let lo = Math.min(0, min);
-  let hi = Math.max(0, max);
-  if (hi === lo) hi = lo + 1;
+function ticksFor(min: number, max: number, count = 5, zeroBaseline = true) {
+  let lo = zeroBaseline ? Math.min(0, min) : min;
+  let hi = zeroBaseline ? Math.max(0, max) : max;
+  if (!zeroBaseline && hi > lo) {
+    const pad = (hi - lo) * 0.1;
+    lo -= pad;
+    hi += pad;
+  }
+  if (hi === lo) {
+    lo = zeroBaseline ? lo : lo - 1;
+    hi = lo + (zeroBaseline ? 1 : 2);
+  }
   const raw = (hi - lo) / count;
   const magnitude = 10 ** Math.floor(Math.log10(raw));
   const normal = raw / (magnitude || raw);
@@ -147,12 +156,35 @@ export const Chart = React.memo(function Chart({
   state: Record<string, Scalar>;
 }) {
   const shell = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout>>();
   const measured = useContainerWidth(shell);
   const gradient = useId().replace(/:/g, "");
   const [hover, setHover] = useState<number | null>(null);
+  const [copiedSvg, setCopiedSvg] = useState(false);
   const [hiddenSeries, setHiddenSeries] = useState<Set<number>>(
     () => new Set(),
   );
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+
+  const copySvg = async () => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    try {
+      const markup = svg.outerHTML.includes("xmlns=")
+        ? svg.outerHTML
+        : svg.outerHTML.replace(
+            "<svg ",
+            '<svg xmlns="http://www.w3.org/2000/svg" ',
+          );
+      await navigator.clipboard.writeText(markup);
+      setCopiedSvg(true);
+      clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopiedSvg(false), 2000);
+    } catch {
+      setCopiedSvg(false);
+    }
+  };
   const W =
     measured > 0 ? Math.min(680, Math.max(280, Math.round(measured))) : 680;
   const narrow = W < 520;
@@ -213,10 +245,13 @@ export const Chart = React.memo(function Chart({
       entry.values.reduce((inner, value) => inner + Math.max(0, value), 0),
     0,
   );
-  const { lo, hi, ticks } = ticksFor(
-    Math.min(...values, 0),
-    Math.max(...values, 0),
-  );
+  const useZeroBase =
+    node.kind === "line" || node.kind === "area"
+      ? node.zeroBaseline !== false
+      : true;
+  const minVal = values.length > 0 ? Math.min(...values) : 0;
+  const maxVal = values.length > 0 ? Math.max(...values) : 0;
+  const { lo, hi, ticks } = ticksFor(minVal, maxVal, 5, useZeroBase);
   const span = hi - lo || 1;
   const y = (value: number) => M.top + plotH - ((value - lo) / span) * plotH;
   const slot = plotW / Math.max(1, categories.length);
@@ -232,11 +267,13 @@ export const Chart = React.memo(function Chart({
   const description = `${
     node.kind === "donut"
       ? "Donut chart"
-      : node.kind === "bar"
-        ? "Bar chart"
-        : node.kind === "area"
-          ? "Area chart"
-          : "Line chart"
+      : node.kind === "horizontal-bar"
+        ? "Horizontal bar chart"
+        : node.kind === "bar"
+          ? "Bar chart"
+          : node.kind === "area"
+            ? "Area chart"
+            : "Line chart"
   }: ${categories.length} categories${multi ? `, ${allSeries.length} series` : ""}`;
 
   if (categories.length === 0)
@@ -258,14 +295,56 @@ export const Chart = React.memo(function Chart({
     });
   };
 
+  // Horizontal bar geometry: generous left label lane for Chinese/long labels.
+  const isHorizontal = node.kind === "horizontal-bar";
+  const longestLabel = categories.reduce(
+    (acc, item) => Math.max(acc, item.length),
+    4,
+  );
+  const hLeft = Math.min(
+    Math.round(W * (narrow ? 0.36 : 0.32)),
+    Math.max(84, longestLabel * 8 + 20),
+  );
+  const hRight = narrow ? 48 : 64;
+  const hTop = 12;
+  const hBottom = 28;
+  const hRowH = Math.max(28, series.length * 16 + 14);
+  const hH = Math.max(140, hTop + hBottom + categories.length * hRowH);
+  const hPlotW = Math.max(80, W - hLeft - hRight);
+  const hx = (value: number) => hLeft + ((value - lo) / span) * hPlotW;
+  const hZeroX = hx(Math.max(lo, Math.min(hi, 0)));
+
   return (
     <div className="ru-chart-shell" ref={shell}>
       <figure className="ru-chart" aria-label={description}>
-        {node.kind !== "donut" && node.unit ? (
-          <div className="ru-chart-unit">{node.unit}</div>
-        ) : null}
+        <div className="ru-chart-head">
+          {node.kind !== "donut" && node.unit ? (
+            <div className="ru-chart-unit">{node.unit}</div>
+          ) : (
+            <span />
+          )}
+          <button
+            type="button"
+            className="ru-chart-copy"
+            onClick={() => void copySvg()}
+            aria-label={t("copySvg")}
+            title={copiedSvg ? t("copied") : t("copySvg")}
+          >
+            {copiedSvg ? (
+              <Check size={12} aria-hidden="true" />
+            ) : (
+              <Copy size={12} aria-hidden="true" />
+            )}
+            <span>{copiedSvg ? t("copied") : "SVG"}</span>
+          </button>
+        </div>
         <div className="ru-chart-canvas">
-          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={description}>
+          <svg
+            ref={svgRef}
+            viewBox={`0 0 ${W} ${isHorizontal ? hH : H}`}
+            role="img"
+            aria-label={description}
+          >
             {node.kind === "donut" ? (
               <Donut
                 categories={categories}
@@ -277,6 +356,114 @@ export const Chart = React.memo(function Chart({
                 hover={safeHover}
                 onHover={setHover}
               />
+            ) : isHorizontal ? (
+              <>
+                {ticks.map((tick) => (
+                  <g key={`ht-${tick}`}>
+                    <line
+                      x1={hx(tick)}
+                      x2={hx(tick)}
+                      y1={hTop}
+                      y2={hH - hBottom}
+                      stroke="var(--ru-grid)"
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={hx(tick)}
+                      y={hH - hBottom + 16}
+                      textAnchor="middle"
+                      className="ru-axis"
+                    >
+                      {compact(tick)}
+                    </text>
+                  </g>
+                ))}
+                {categories.map((label, index) => {
+                  const rowTop = hTop + index * hRowH;
+                  const groupH = hRowH * 0.68;
+                  const barH = Math.max(
+                    6,
+                    groupH / Math.max(1, series.length),
+                  );
+                  const groupStart = rowTop + (hRowH - groupH) / 2;
+                  const maxChars = Math.max(6, Math.floor((hLeft - 14) / 7.5));
+                  const shownLabel =
+                    label.length > maxChars
+                      ? `${label.slice(0, maxChars - 1)}…`
+                      : label;
+                  return (
+                    <g key={`hb-${index}-${label}`}>
+                      <text
+                        x={hLeft - 10}
+                        y={rowTop + hRowH / 2 + 3.5}
+                        textAnchor="end"
+                        className="ru-axis"
+                      >
+                        {shownLabel}
+                      </text>
+                      {series.map((entry, s) => {
+                        const value = entry.values[index] ?? 0;
+                        const xVal = hx(value);
+                        const bx = Math.min(hZeroX, xVal);
+                        const bw = Math.max(2, Math.abs(xVal - hZeroX));
+                        const by = groupStart + s * barH;
+                        return (
+                          <g key={`hbs-${index}-${s}`}>
+                            <rect
+                              x={bx}
+                              y={by + (series.length > 1 ? 1 : 0)}
+                              width={bw}
+                              height={Math.max(
+                                4,
+                                barH - (series.length > 1 ? 2 : 0),
+                              )}
+                              rx="4"
+                              fill={
+                                COLORS[(colorIndices[s] ?? s) % COLORS.length]
+                              }
+                              opacity={
+                                safeHover === null || safeHover === index
+                                  ? 1
+                                  : 0.45
+                              }
+                            />
+                            {series.length === 1 && (
+                              <text
+                                x={Math.min(W - 4, bx + bw + 6)}
+                                y={by + barH / 2 + 3.5}
+                                textAnchor="start"
+                                className="ru-axis"
+                              >
+                                {compact(value)}
+                              </text>
+                            )}
+                          </g>
+                        );
+                      })}
+                      <rect
+                        x={0}
+                        y={rowTop}
+                        width={W}
+                        height={hRowH}
+                        fill="transparent"
+                        tabIndex={0}
+                        role="img"
+                        aria-label={`${label}: ${series
+                          .map(
+                            (entry) =>
+                              `${entry.label} ${readable(entry.values[index] ?? 0, node.unit)}`,
+                          )
+                          .join(", ")}`}
+                        onPointerEnter={() => setHover(index)}
+                        onPointerLeave={() => setHover(null)}
+                        onFocus={() => setHover(index)}
+                        onBlur={() => setHover(null)}
+                        className="ru-chart-hit"
+                      />
+                    </g>
+                  );
+                })}
+              </>
             ) : (
               <>
                 {ticks.map((tick) => (
@@ -460,7 +647,9 @@ export const Chart = React.memo(function Chart({
             <div
               className="ru-chart-tip"
               style={{
-                left: `${Math.min(86, Math.max(14, (x(safeHover) / W) * 100))}%`,
+                left: isHorizontal
+                  ? "50%"
+                  : `${Math.min(86, Math.max(14, (x(safeHover) / W) * 100))}%`,
               }}
             >
               <strong>{categories[safeHover]}</strong>
