@@ -14,6 +14,14 @@ import { getInitialState } from "../core/evaluator";
  */
 const PREFIX = "dsh-rich-ui:state:v1:";
 const MAX_RECORD = 32768;
+const MAX_STORED_ENTRIES = 50;
+
+const FINGERPRINT_CACHE = new WeakMap<RichSpec, string>();
+const RULES_CACHE = new WeakMap<
+  RichSpec,
+  Map<string, ((v: Scalar) => boolean)[]>
+>();
+
 function canonical(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
@@ -40,7 +48,11 @@ function hash(text: string): string {
   );
 }
 export function contentFingerprint(spec: RichSpec): string {
-  return hash(canonical(spec));
+  const cached = FINGERPRINT_CACHE.get(spec);
+  if (cached !== undefined) return cached;
+  const fp = hash(canonical(spec));
+  FINGERPRINT_CACHE.set(spec, fp);
+  return fp;
 }
 export function persistenceStorageKey(owner: string): string {
   return PREFIX + hash(owner);
@@ -53,6 +65,8 @@ function storage(): Storage | undefined {
   }
 }
 function rules(spec: RichSpec): Map<string, ((v: Scalar) => boolean)[]> {
+  const cached = RULES_CACHE.get(spec);
+  if (cached) return cached;
   const result = new Map<string, ((v: Scalar) => boolean)[]>();
   const excluded = new Set<string>();
   const add = (key: string, valid: (v: Scalar) => boolean) => {
@@ -88,9 +102,10 @@ function rules(spec: RichSpec): Map<string, ((v: Scalar) => boolean)[]> {
             )
               return false;
             const steps = (v - node.min) / (node.step ?? 1);
+            const tol = Math.max(1e-7, Math.abs(steps) * 1e-11);
             return (
               Number.isFinite(steps) &&
-              Math.abs(steps - Math.round(steps)) < 1e-7
+              Math.abs(steps - Math.round(steps)) <= tol
             );
           });
           break;
@@ -102,6 +117,7 @@ function rules(spec: RichSpec): Map<string, ((v: Scalar) => boolean)[]> {
   }
   walk(spec.nodes);
   for (const key of excluded) result.delete(key);
+  RULES_CACHE.set(spec, result);
   return result;
 }
 function scalar(value: unknown): value is Scalar {
@@ -128,11 +144,25 @@ function filtered(
   }
   return out;
 }
+function evictIfNeeded(store: Storage, keepKey: string): void {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < store.length; i++) {
+      const k = store.key(i);
+      if (k && k.startsWith(PREFIX) && k !== keepKey) keys.push(k);
+    }
+    const overflow = keys.length - (MAX_STORED_ENTRIES - 1);
+    for (let i = 0; i < overflow; i++) store.removeItem(keys[i]!);
+  } catch {
+    /* Optional cleanup. */
+  }
+}
 export function loadPersistedState(
   spec: RichSpec,
   owner?: string,
+  parsed = false,
 ): Record<string, Scalar> {
-  const initial = getInitialState(spec);
+  const initial = getInitialState(spec, parsed);
   if (!owner || owner.length > 1024) return initial;
   try {
     const raw = storage()?.getItem(persistenceStorageKey(owner));
@@ -164,14 +194,22 @@ export function savePersistedState(
   state: Record<string, Scalar>,
 ): void {
   if (!owner || owner.length > 1024) return;
+  const store = storage();
+  if (!store) return;
+  const key = persistenceStorageKey(owner);
   try {
     const record = JSON.stringify({
       version: 1,
       fingerprint: contentFingerprint(spec),
       state: filtered(spec, state),
     });
-    if (record.length <= MAX_RECORD)
-      storage()?.setItem(persistenceStorageKey(owner), record);
+    if (record.length <= MAX_RECORD) {
+      evictIfNeeded(store, key);
+      store.setItem(key, record);
+    } else {
+      // Remove stale record instead of leaving outdated values behind on reload.
+      store.removeItem(key);
+    }
   } catch {
     /* Storage is optional. */
   }

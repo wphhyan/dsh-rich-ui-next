@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { LIMITS, type InputNode, type Scalar } from "../../core/schema";
+import { t } from "../i18n";
 
 const NUMBER_LIMIT = "1,000,000,000,000";
 
@@ -9,7 +10,7 @@ const NUMBER_LIMIT = "1,000,000,000,000";
  * ±1e12 and strings longer than the document budget, so a field that accepted
  * them would break every neighbouring block instead of itself.
  */
-export function InputField({
+export const InputField = React.memo(function InputField({
   node,
   value,
   onCommit,
@@ -63,7 +64,9 @@ export function InputField({
     const parsed = Number(raw);
     if (!Number.isFinite(parsed) || Math.abs(parsed) > 1e12) {
       setDraft(raw);
-      setError(`Enter a number between -${NUMBER_LIMIT} and ${NUMBER_LIMIT}.`);
+      setError(
+        t("numberRangeError", { min: `-${NUMBER_LIMIT}`, max: NUMBER_LIMIT }),
+      );
       return;
     }
     setDraft(raw);
@@ -86,6 +89,7 @@ export function InputField({
         }}
         onBlur={() => {
           focused.current = false;
+          if (!error) setDraft(String(value ?? ""));
         }}
         onChange={(event) => commit(event.target.value)}
       />
@@ -96,4 +100,4 @@ export function InputField({
       )}
     </label>
   );
-}
+});

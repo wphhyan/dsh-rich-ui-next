@@ -7,6 +7,7 @@ import type {
   StatusNode,
   Scalar,
 } from "../../core/schema";
+import { t } from "../i18n";
 import { resolveIcon } from "../icons";
 
 /** Grouping starts at five digits so a year (2014) never becomes "2 014".
@@ -14,13 +15,14 @@ import { resolveIcon } from "../icons";
  * metric into a fake zero. */
 export function formatNumber(value: number): string {
   if (!Number.isFinite(value)) return "—";
-  const magnitude = Math.abs(value);
-  if (magnitude > 0 && magnitude < 1e-4) return value.toExponential(2);
+  const normalized = value === 0 ? 0 : value;
+  const magnitude = Math.abs(normalized);
+  if (magnitude > 0 && magnitude < 1e-4) return normalized.toExponential(2);
   if (magnitude > 0 && magnitude < 0.01)
-    return value.toLocaleString("en-US", {
+    return normalized.toLocaleString("en-US", {
       maximumSignificantDigits: 3,
     });
-  return value.toLocaleString("en-US", {
+  return normalized.toLocaleString("en-US", {
     maximumFractionDigits: 2,
     useGrouping: magnitude >= 10000,
   });
@@ -28,12 +30,12 @@ export function formatNumber(value: number): string {
 
 export function formatValue(value: Scalar): string {
   if (typeof value === "number") return formatNumber(value);
-  if (typeof value === "boolean") return value ? "yes" : "no";
+  if (typeof value === "boolean") return value ? t("yes") : t("no");
   return String(value ?? "");
 }
 
 /** One number the reader should remember, with an optional change. */
-export function Stat({
+export const Stat = React.memo(function Stat({
   node,
   value,
   delta,
@@ -79,16 +81,16 @@ export function Stat({
       {node.hint && <p className="ru-stat-hint">{node.hint}</p>}
     </article>
   );
-}
+});
 
-export function Progress({
+export const Progress = React.memo(function Progress({
   node,
   value,
 }: {
   node: ProgressNode;
   value: Scalar;
 }) {
-  const max = node.max ?? 100;
+  const max = node.max && node.max > 0 ? node.max : 100;
   const raw = typeof value === "number" && Number.isFinite(value) ? value : 0;
   const clamped = Math.min(max, Math.max(0, raw));
   const percent = Math.round((clamped / max) * 100);
@@ -103,7 +105,7 @@ export function Progress({
       <div
         className="ru-progress-track"
         role="progressbar"
-        aria-label={node.label ?? "Progress"}
+        aria-label={node.label ?? t("progress")}
         aria-valuemin={0}
         aria-valuemax={max}
         aria-valuenow={clamped}
@@ -113,19 +115,23 @@ export function Progress({
       </div>
     </div>
   );
-}
+});
 
-export function Status({ node }: { node: StatusNode }) {
+export const Status = React.memo(function Status({
+  node,
+}: {
+  node: StatusNode;
+}) {
   return (
     <span className="ru-status-pill" data-tone={node.tone ?? "muted"}>
       <i aria-hidden="true" />
       {node.label}
     </span>
   );
-}
+});
 
 /** Ordered flow. A real graph editor is out of scope; this covers processes and architectures. */
-export function Diagram({
+export const Diagram = React.memo(function Diagram({
   node,
   caption,
 }: {
@@ -168,4 +174,4 @@ export function Diagram({
       )}
     </figure>
   );
-}
+});

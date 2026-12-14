@@ -1,4 +1,5 @@
-# Installed only into the explicitly selected test profile.
+# Mount dsh-rich-ui-next under its own id to avoid colliding with legacy @kyoukisu/dsh-rich-ui.
 - insert:
-    - id: rich-ui
-      name: 'dsh-rich-ui-next'
+    - id: rich-ui-next
+      name: dsh-rich-ui-next
+      config: {}

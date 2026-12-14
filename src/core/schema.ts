@@ -26,7 +26,11 @@ export type ExprOp =
   | "or"
   | "not"
   | "concat"
-  | "format";
+  | "format"
+  | "if"
+  | "coalesce"
+  | "clamp"
+  | "fixed";
 export type Expr = Scalar | { state: string } | { op: ExprOp; args: Expr[] };
 export type RichAction =
   | { type: "set"; key: string; value: Expr }
@@ -99,7 +103,7 @@ export interface StatNode extends NodeBase {
   delta?: Expr;
   deltaLabel?: string;
   hint?: string;
-  tone?: Exclude<Tone, "muted" | "info">;
+  tone?: "success" | "warning" | "danger" | "accent";
   icon?: string;
 }
 export interface ProgressNode extends NodeBase {
@@ -107,7 +111,7 @@ export interface ProgressNode extends NodeBase {
   value: Expr;
   max?: number;
   label?: string;
-  tone?: Exclude<Tone, "default" | "accent"> | "accent";
+  tone?: "success" | "warning" | "danger" | "info" | "accent";
   showValue?: boolean;
 }
 /** Compact state pill, e.g. "Done" or "In progress". */
@@ -363,9 +367,10 @@ export function stateValueFits(domain: StateDomain, value: Scalar): boolean {
       if (domain.max !== undefined && value > domain.max) return false;
       if (domain.step) {
         const steps = (value - (domain.min ?? 0)) / domain.step;
+        const tol = Math.max(1e-7, Math.abs(steps) * 1e-11);
         if (
           !Number.isFinite(steps) ||
-          Math.abs(steps - Math.round(steps)) > 1e-7
+          Math.abs(steps - Math.round(steps)) > tol
         )
           return false;
       }
@@ -528,7 +533,7 @@ export interface ChartNode extends NodeBase {
 export interface CalloutNode extends NodeBase {
   type: "callout";
   content: Expr;
-  tone?: "info" | "success" | "warning" | "error";
+  tone?: "info" | "success" | "warning" | "error" | "danger";
   /** Optional one-line heading, rendered bold above the content. */
   title?: string;
 }
@@ -624,143 +629,200 @@ const BRIGHT_TONES = [
   "accent",
 ] as const;
 const sensitive =
-  /^(?:password|passwd|secret|token|api[_-]?key|access[_-]?token|recovery[_-]?code)$/i;
-export function assertSafeKey(key: string): void {
-  if (
-    !/^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/.test(key) ||
-    forbidden.has(key) ||
-    sensitive.test(key)
-  )
-    fail(`Unsafe key: ${key}`);
+  /(?:^|[_-])(?:passw(?:or)?d|secret|token|api[_-]?key|access[_-]?token|auth[_-]?token|private[_-]?key|recovery[_-]?code|credit[_-]?card|cvv|ssn)(?:$|[_-])/i;
+const SAFE_IDENT_RE = /^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/;
+const ICON_NAME_RE = /^[a-zA-Z][a-zA-Z0-9-]{0,63}$/;
+
+export function assertSafeIdentifier(key: string, path?: string): void {
+  if (!SAFE_IDENT_RE.test(key) || forbidden.has(key))
+    fail(path ? `${path}: Unsafe key: ${key}` : `Unsafe key: ${key}`);
 }
-export function assertSafeUrl(value: string): void {
-  if (value.length > 2048 || /[\u0000-\u0020\u007f]/.test(value))
-    fail("Invalid URL");
-  let url: URL;
+export function assertSafeKey(key: string, path?: string): void {
+  if (!SAFE_IDENT_RE.test(key) || forbidden.has(key) || sensitive.test(key))
+    fail(path ? `${path}: Unsafe key: ${key}` : `Unsafe key: ${key}`);
+}
+export function parseSafeHttpUrl(value: string): string | null {
+  if (value.length > 2048 || /[\u0000-\u0020\u007f]/.test(value)) return null;
+  let parsed: URL;
   try {
-    url = new URL(value);
+    parsed = new URL(value);
   } catch {
-    return fail("Invalid URL");
+    return null;
   }
   if (
-    !["https:", "http:"].includes(url.protocol) ||
-    url.username ||
-    url.password
+    !["https:", "http:"].includes(parsed.protocol) ||
+    parsed.username ||
+    parsed.password
   )
-    fail("URL protocol or credentials forbidden");
+    return null;
+  return parsed.href;
+}
+export function assertSafeUrl(value: string, path?: string): void {
+  const prefix = path ? `${path}: ` : "";
+  if (value.length > 2048 || /[\u0000-\u0020\u007f]/.test(value))
+    fail(`${prefix}Invalid URL`);
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return fail(`${prefix}Invalid URL`);
+  }
+  if (
+    !["https:", "http:"].includes(parsed.protocol) ||
+    parsed.username ||
+    parsed.password
+  )
+    fail(`${prefix}URL protocol or credentials forbidden`);
 }
 /** Clone before validation: reject accessors, exotic prototypes, cycles and pollution keys. */
 function jsonClone(input: unknown): unknown {
   let count = 0;
   let characters = 0;
   const seen = new WeakSet<object>();
-  function visit(value: unknown, depth: number): unknown {
+  function visit(value: unknown, depth: number, path: string): unknown {
     if (++count > LIMITS.values || depth > LIMITS.depth)
-      fail("Document budget exceeded");
+      fail(`${path}: Document budget exceeded`);
     if (value === null || typeof value === "boolean") return value;
     if (typeof value === "number") {
-      if (!Number.isFinite(value)) fail("Non-finite number");
+      if (!Number.isFinite(value)) fail(`${path}: Non-finite number`);
       return value;
     }
     if (typeof value === "string") {
       characters += value.length;
       if (value.length > LIMITS.string || characters > 1_000_000)
-        fail("String budget exceeded");
+        fail(`${path}: String budget exceeded`);
       return value;
     }
-    if (typeof value !== "object") return fail("Only JSON values allowed");
-    if (seen.has(value)) fail("Cycles or shared objects forbidden");
+    if (typeof value !== "object")
+      return fail(`${path}: Only JSON values allowed`);
+    if (seen.has(value)) fail(`${path}: Cycles or shared objects forbidden`);
     seen.add(value);
     if (Array.isArray(value)) {
       if (
         Object.getPrototypeOf(value) !== Array.prototype ||
         Object.getOwnPropertySymbols(value).length
       )
-        fail("Invalid array prototype or symbols");
-      if (value.length > LIMITS.array) fail("Array too long");
+        fail(`${path}: Invalid array prototype or symbols`);
+      if (value.length > LIMITS.array) fail(`${path}: Array too long`);
       const descriptors = Object.getOwnPropertyDescriptors(value);
       if (Object.keys(descriptors).length !== value.length + 1)
-        fail("Invalid array properties");
+        fail(`${path}: Invalid array properties`);
       return Array.from({ length: value.length }, (_, i) => {
         const d = descriptors[String(i)];
         if (!d || !("value" in d))
-          return fail("Sparse arrays or accessors forbidden");
-        return visit(d.value, depth + 1);
+          return fail(`${path}[${i}]: Sparse arrays or accessors forbidden`);
+        return visit(d.value, depth + 1, `${path}[${i}]`);
       });
     }
     const proto = Object.getPrototypeOf(value);
-    if (proto !== Object.prototype && proto !== null) fail("Non-plain object");
-    if (Object.getOwnPropertySymbols(value).length) fail("Symbols forbidden");
+    if (proto !== Object.prototype && proto !== null)
+      fail(`${path}: Non-plain object`);
+    if (Object.getOwnPropertySymbols(value).length)
+      fail(`${path}: Symbols forbidden`);
     const out: Record<string, unknown> = Object.create(null);
-    for (const [key, d] of Object.entries(
+    for (const [k, d] of Object.entries(
       Object.getOwnPropertyDescriptors(value),
     )) {
-      if (forbidden.has(key) || sensitive.test(key))
-        fail("Forbidden object key");
+      if (forbidden.has(k)) fail(`${path}.${k}: Forbidden object key`);
+      characters += k.length;
+      if (k.length > LIMITS.string || characters > 1_000_000)
+        fail(`${path}.${k}: String budget exceeded`);
       if (!("value" in d) || !d.enumerable)
-        fail("Accessors or hidden fields forbidden");
-      out[key] = visit(d.value, depth + 1);
+        fail(`${path}.${k}: Accessors or hidden fields forbidden`);
+      out[k] = visit(d.value, depth + 1, `${path}.${k}`);
     }
     return out;
   }
-  return visit(input, 0);
+  return visit(input, 0, "$");
 }
 type Obj = Record<string, unknown>;
-function obj(v: unknown): Obj {
-  if (!v || typeof v !== "object" || Array.isArray(v)) fail("Expected object");
+function obj(v: unknown, path = "$"): Obj {
+  if (!v || typeof v !== "object" || Array.isArray(v))
+    fail(`${path}: Expected object`);
   return v as Obj;
 }
-function fields(v: Obj, required: string[], optional: string[] = []): void {
-  for (const k of required) if (!Object.hasOwn(v, k)) fail(`Missing ${k}`);
+function fields(
+  v: Obj,
+  required: string[],
+  optional: string[] = [],
+  path = "$",
+): void {
+  for (const k of required)
+    if (!Object.hasOwn(v, k)) fail(`${path}: Missing ${k}`);
+  const allowed = new Set([...required, ...optional]);
   for (const k of Object.keys(v))
-    if (![...required, ...optional].includes(k)) fail(`Unknown field: ${k}`);
+    if (!allowed.has(k))
+      fail(
+        `${path}: Unknown field: ${k} (allowed: ${[...allowed].join(", ")})`,
+      );
 }
-function str(v: unknown): asserts v is string {
-  if (typeof v !== "string") fail("Expected string");
+function str(v: unknown, path = "$"): asserts v is string {
+  if (typeof v !== "string") fail(`${path}: Expected string`);
 }
-function num(v: unknown, min = -1e12, max = 1e12): asserts v is number {
+function num(
+  v: unknown,
+  min = -1e12,
+  max = 1e12,
+  path = "$",
+): asserts v is number {
   if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max)
-    fail("Number out of bounds");
+    fail(`${path}: Number out of bounds (${min}..${max})`);
 }
-function scalar(v: unknown): void {
+function scalar(v: unknown, path = "$"): void {
   if (v !== null && !["string", "number", "boolean"].includes(typeof v))
-    fail("Expected scalar");
-  if (typeof v === "number") num(v);
+    fail(`${path}: Expected scalar`);
+  if (typeof v === "number") num(v, -1e12, 1e12, path);
 }
-function arr(v: unknown, fn: (item: unknown) => void): void {
-  if (!Array.isArray(v)) fail("Expected array");
+function arr(
+  v: unknown,
+  fn: (item: unknown, index: number) => void,
+  path = "$",
+): void {
+  if (!Array.isArray(v)) fail(`${path}: Expected array`);
   (v as unknown[]).forEach(fn);
 }
-function choice(v: unknown, options: readonly string[]): void {
-  if (typeof v !== "string" || !options.includes(v)) fail("Invalid enum value");
+function choice(v: unknown, options: readonly string[], path = "$"): void {
+  if (typeof v !== "string" || !options.includes(v))
+    fail(
+      `${path}: Invalid enum value ${JSON.stringify(v)} (expected: ${options.join(", ")})`,
+    );
 }
-function key(v: unknown): void {
-  str(v);
-  assertSafeKey(v);
+function key(v: unknown, path = "$"): void {
+  str(v, path);
+  assertSafeKey(v, path);
 }
-function url(v: unknown): void {
-  str(v);
-  assertSafeUrl(v);
+function ident(v: unknown, path = "$"): void {
+  str(v, path);
+  assertSafeIdentifier(v, path);
+}
+function iconName(v: unknown, path = "$", label = "icon"): void {
+  str(v, path);
+  if (!ICON_NAME_RE.test(v) || forbidden.has(v))
+    fail(`${path}: Invalid ${label}`);
+}
+function url(v: unknown, path = "$"): void {
+  str(v, path);
+  assertSafeUrl(v, path);
 }
 /** An entity image is either a bare URL or a captioned object. */
-function galleryImage(v: unknown): void {
+function galleryImage(v: unknown, path = "$"): void {
   if (typeof v === "string") {
-    url(v);
+    url(v, path);
     return;
   }
-  const item = obj(v);
-  fields(item, ["src", "alt"], ["caption"]);
-  url(item.src);
-  str(item.alt);
-  if (item.caption !== undefined) str(item.caption);
+  const item = obj(v, path);
+  fields(item, ["src", "alt"], ["caption"], path);
+  url(item.src, `${path}.src`);
+  str(item.alt, `${path}.alt`);
+  if (item.caption !== undefined) str(item.caption, `${path}.caption`);
 }
 /** The captioned form used by image-group items; alt is required here. */
-function captionedImage(v: unknown): void {
-  const item = obj(v);
-  fields(item, ["src", "alt"], ["caption"]);
-  url(item.src);
-  str(item.alt);
-  if (item.caption !== undefined) str(item.caption);
+function captionedImage(v: unknown, path = "$"): void {
+  const item = obj(v, path);
+  fields(item, ["src", "alt"], ["caption"], path);
+  url(item.src, `${path}.src`);
+  str(item.alt, `${path}.alt`);
+  if (item.caption !== undefined) str(item.caption, `${path}.caption`);
 }
 export const OP_ARITY: Readonly<Record<ExprOp, readonly [number, number]>> =
   Object.freeze({
@@ -787,77 +849,130 @@ export const OP_ARITY: Readonly<Record<ExprOp, readonly [number, number]>> =
     not: [1, 1],
     concat: [1, 32],
     format: [1, 32],
+    if: [3, 3],
+    coalesce: [2, 32],
+    clamp: [3, 3],
+    fixed: [1, 2],
   });
-/** Validate standalone expressions as well as expressions embedded in specs. */
-export function validateExpr(input: unknown): asserts input is Expr {
+
+/** Expressions validated and frozen by parseRichSpec / cloneAndValidateExpr. */
+const TRUSTED_EXPRS = new WeakSet<object>();
+
+export function isTrustedExpr(v: unknown): boolean {
+  return typeof v === "object" && v !== null && TRUSTED_EXPRS.has(v);
+}
+
+function markExprTrusted(v: unknown): void {
+  if (typeof v !== "object" || v === null || TRUSTED_EXPRS.has(v)) return;
+  const o = v as Record<string, unknown>;
+  if (Array.isArray(o.args)) {
+    for (const arg of o.args) markExprTrusted(arg);
+    Object.freeze(o.args);
+  }
+  Object.freeze(o);
+  TRUSTED_EXPRS.add(o);
+}
+
+/** Validate an already-cloned expression tree without re-cloning. */
+function validateClonedExpr(input: unknown, basePath = "$"): void {
   let count = 0;
-  function visit(v: unknown, depth: number): void {
+  function visit(v: unknown, depth: number, path: string): void {
     if (++count > LIMITS.expressionNodes || depth > LIMITS.expressionDepth)
-      fail("Expression budget exceeded");
+      fail(`${path}: Expression budget exceeded`);
     if (v === null || typeof v !== "object") {
-      scalar(v);
-      if (typeof v === "number") num(v);
+      scalar(v, path);
       if (typeof v === "string" && v.length > LIMITS.string)
-        fail("String too long");
+        fail(`${path}: String too long`);
       return;
     }
-    const o = obj(v);
+    const o = obj(v, path);
     if (Object.hasOwn(o, "state")) {
-      fields(o, ["state"]);
-      key(o.state);
+      fields(o, ["state"], [], path);
+      key(o.state, `${path}.state`);
       return;
     }
-    fields(o, ["op", "args"]);
+    fields(o, ["op", "args"], [], path);
     if (typeof o.op !== "string" || !Object.hasOwn(OP_ARITY, o.op))
-      fail("Unknown expression operation");
+      fail(
+        `${path}.op: Unknown expression operation ${JSON.stringify(o.op)}`,
+      );
     const [min, max] = OP_ARITY[o.op as ExprOp];
     if (!Array.isArray(o.args) || o.args.length < min || o.args.length > max)
-      fail("Wrong operation arity");
-    (o.args as unknown[]).forEach((x) => visit(x, depth + 1));
+      fail(
+        `${path}.args: Wrong operation arity for "${o.op}" (expected ${min}..${max}, got ${Array.isArray(o.args) ? o.args.length : typeof o.args})`,
+      );
+    (o.args as unknown[]).forEach((x, idx) =>
+      visit(x, depth + 1, `${path}.args[${idx}]`),
+    );
   }
-  visit(jsonClone(input), 0);
+  visit(input, 0, basePath);
+  markExprTrusted(input);
 }
-function action(v: unknown): void {
-  const o = obj(v);
+
+/** Clone, validate, and freeze a standalone expression once. */
+export function cloneAndValidateExpr(input: unknown): Expr {
+  const cloned = jsonClone(input);
+  validateClonedExpr(cloned, "$");
+  return cloned as Expr;
+}
+
+/** Validate standalone expressions as well as expressions embedded in specs. */
+export function validateExpr(input: unknown): asserts input is Expr {
+  cloneAndValidateExpr(input);
+}
+function action(v: unknown, path = "$"): void {
+  const o = obj(v, path);
   switch (o.type) {
     case "set":
-      fields(o, ["type", "key", "value"]);
-      key(o.key);
-      validateExpr(o.value);
+      fields(o, ["type", "key", "value"], [], path);
+      key(o.key, `${path}.key`);
+      validateClonedExpr(o.value, `${path}.value`);
       break;
     case "toggle":
-      fields(o, ["type", "key"]);
-      key(o.key);
+      fields(o, ["type", "key"], [], path);
+      key(o.key, `${path}.key`);
       break;
     case "reset":
     case "close-entity":
-      fields(o, ["type"]);
+      fields(o, ["type"], [], path);
       break;
     case "open-entity":
-      fields(o, ["type", "entityId"]);
-      key(o.entityId);
+      fields(o, ["type", "entityId"], [], path);
+      ident(o.entityId, `${path}.entityId`);
       break;
     case "copy":
     case "send-message":
-      fields(o, ["type", "text"]);
-      validateExpr(o.text);
+      fields(o, ["type", "text"], [], path);
+      validateClonedExpr(o.text, `${path}.text`);
       break;
     case "open-url":
-      fields(o, ["type", "url"]);
-      url(o.url);
+      fields(o, ["type", "url"], [], path);
+      url(o.url, `${path}.url`);
       break;
     default:
-      fail("Unknown action");
+      fail(`${path}.type: Unknown action ${JSON.stringify(o.type)}`);
   }
 }
+const NODE_TYPE_HINTS: Record<string, string> = {
+  heading: 'use type "text" with variant "title" or "subtitle"',
+  paragraph: 'use type "text"',
+  list: 'use type "entity-list" or "stack"',
+  metric: 'use type "stat"',
+  kpi: 'use type "stat"',
+  badge: 'use type "status"',
+  alert: 'use type "callout"',
+  codeblock: 'use type "code"',
+  gallery: 'use type "image-group"',
+};
+
 /** Parse untrusted input; never silently accepts unknown fields. Does not execute actions. */
 export function parseRichSpec(input: unknown): RichSpec {
-  const root = obj(jsonClone(input));
-  fields(root, ["version", "nodes"], ["title", "entities", "initialState"]);
-  if (root.version !== 1) fail("Unsupported spec version");
-  if (root.title !== undefined) str(root.title);
+  const root = obj(jsonClone(input), "$");
+  fields(root, ["version", "nodes"], ["title", "entities", "initialState"], "$");
+  if (root.version !== 1) fail("$.version: Unsupported spec version (expected 1)");
+  if (root.title !== undefined) str(root.title, "$.title");
   const entityIds = new Set<string>();
-  const refs: string[] = [];
+  const refs: Array<{ id: string; path: string }> = [];
   const nodeIds = new Set<string>();
   const stateKeys = new Map<string, string>();
   const controls: Array<{
@@ -872,86 +987,112 @@ export function parseRichSpec(input: unknown): RichSpec {
   }> = [];
   let nodeCount = 0;
   if (root.entities !== undefined)
-    arr(root.entities, (v) => {
-      const e = obj(v);
-      fields(
-        e,
-        ["id", "kind", "title"],
-        [
-          "subtitle",
-          "description",
-          "image",
-          "images",
-          "facts",
-          "cast",
-          "sources",
-          "related",
-          "badge",
-          "thumbShape",
-          "galleryLayout",
-        ],
-      );
-      key(e.id);
-      str(e.kind);
-      str(e.title);
-      if (entityIds.has(e.id as string)) fail("Duplicate entity id");
-      entityIds.add(e.id as string);
-      for (const k of ["subtitle", "description"])
-        if (e[k] !== undefined) str(e[k]);
-      if (e.image !== undefined) url(e.image);
-      if (e.images !== undefined) arr(e.images, galleryImage);
-      if (e.facts !== undefined)
-        arr(e.facts, (f) => {
-          const x = obj(f);
-          fields(x, ["label", "value"]);
-          str(x.label);
-          scalar(x.value);
-        });
-      if (e.cast !== undefined)
-        arr(e.cast, (member) => {
-          const x = obj(member);
-          fields(x, ["name"], ["role", "image"]);
-          str(x.name);
-          if (x.role !== undefined) str(x.role);
-          if (x.image !== undefined) url(x.image);
-        });
-      if (e.sources !== undefined)
-        arr(e.sources, (f) => {
-          const x = obj(f);
-          fields(x, ["title", "url"]);
-          str(x.title);
-          url(x.url);
-        });
-      if (e.badge !== undefined) {
-        const badge = obj(e.badge);
-        fields(badge, ["label"], ["tone"]);
-        str(badge.label);
-        if (badge.tone !== undefined)
-          choice(badge.tone, [
-            "success",
-            "info",
-            "warning",
-            "danger",
-            "accent",
-          ]);
-      }
-      if (e.thumbShape !== undefined)
-        choice(e.thumbShape, ["poster", "square", "landscape"]);
-      if (e.galleryLayout !== undefined)
-        choice(e.galleryLayout, ["paired", "single"]);
-      if (e.related !== undefined)
-        arr(e.related, (r) => {
-          key(r);
-          refs.push(r as string);
-        });
-    });
+    arr(
+      root.entities,
+      (v, i) => {
+        const ep = `$.entities[${i}]`;
+        const e = obj(v, ep);
+        fields(
+          e,
+          ["id", "kind", "title"],
+          [
+            "subtitle",
+            "description",
+            "image",
+            "images",
+            "facts",
+            "cast",
+            "sources",
+            "related",
+            "badge",
+            "thumbShape",
+            "galleryLayout",
+          ],
+          ep,
+        );
+        ident(e.id, `${ep}.id`);
+        str(e.kind, `${ep}.kind`);
+        str(e.title, `${ep}.title`);
+        if (entityIds.has(e.id as string))
+          fail(`${ep}.id: Duplicate entity id "${e.id as string}"`);
+        entityIds.add(e.id as string);
+        for (const k of ["subtitle", "description"])
+          if (e[k] !== undefined) str(e[k], `${ep}.${k}`);
+        if (e.image !== undefined) url(e.image, `${ep}.image`);
+        if (e.images !== undefined)
+          arr(e.images, (img, idx) => galleryImage(img, `${ep}.images[${idx}]`), `${ep}.images`);
+        if (e.facts !== undefined)
+          arr(
+            e.facts,
+            (f, idx) => {
+              const fp = `${ep}.facts[${idx}]`;
+              const x = obj(f, fp);
+              fields(x, ["label", "value"], [], fp);
+              str(x.label, `${fp}.label`);
+              scalar(x.value, `${fp}.value`);
+            },
+            `${ep}.facts`,
+          );
+        if (e.cast !== undefined)
+          arr(
+            e.cast,
+            (member, idx) => {
+              const cp = `${ep}.cast[${idx}]`;
+              const x = obj(member, cp);
+              fields(x, ["name"], ["role", "image"], cp);
+              str(x.name, `${cp}.name`);
+              if (x.role !== undefined) str(x.role, `${cp}.role`);
+              if (x.image !== undefined) url(x.image, `${cp}.image`);
+            },
+            `${ep}.cast`,
+          );
+        if (e.sources !== undefined)
+          arr(
+            e.sources,
+            (f, idx) => {
+              const sp = `${ep}.sources[${idx}]`;
+              const x = obj(f, sp);
+              fields(x, ["title", "url"], [], sp);
+              str(x.title, `${sp}.title`);
+              url(x.url, `${sp}.url`);
+            },
+            `${ep}.sources`,
+          );
+        if (e.badge !== undefined) {
+          const bp = `${ep}.badge`;
+          const badge = obj(e.badge, bp);
+          fields(badge, ["label"], ["tone"], bp);
+          str(badge.label, `${bp}.label`);
+          if (badge.tone !== undefined)
+            choice(
+              badge.tone,
+              ["success", "info", "warning", "danger", "accent"],
+              `${bp}.tone`,
+            );
+        }
+        if (e.thumbShape !== undefined)
+          choice(e.thumbShape, ["poster", "square", "landscape"], `${ep}.thumbShape`);
+        if (e.galleryLayout !== undefined)
+          choice(e.galleryLayout, ["paired", "single"], `${ep}.galleryLayout`);
+        if (e.related !== undefined)
+          arr(
+            e.related,
+            (r, idx) => {
+              ident(r, `${ep}.related[${idx}]`);
+              refs.push({ id: r as string, path: `${ep}.related[${idx}]` });
+            },
+            `${ep}.related`,
+          );
+      },
+      "$.entities",
+    );
   if (root.initialState !== undefined) {
-    const state = obj(root.initialState);
+    const state = obj(root.initialState, "$.initialState");
     if (Object.keys(state).length > LIMITS.stateKeys)
-      fail("Too many state keys");
+      fail("$.initialState: Too many state keys");
     for (const [k, v] of Object.entries(state)) {
-      assertSafeKey(k);
-      scalar(v);
+      assertSafeKey(k, `$.initialState.${k}`);
+      scalar(v, `$.initialState.${k}`);
       stateKeys.set(k, "initial");
     }
   }
@@ -961,309 +1102,390 @@ export function parseRichSpec(input: unknown): RichSpec {
   function stateKey(
     v: unknown,
     kind: "boolean" | "option" | "number" | "string",
+    path: string,
   ): void {
-    key(v);
+    key(v, path);
     const name = v as string;
     const previous = stateKeys.get(name);
     if (previous && previous !== kind && previous !== "initial")
-      fail(`State key "${name}" has conflicting control types`);
+      fail(`${path}: State key "${name}" has conflicting control types`);
     if (!previous && stateKeys.size >= LIMITS.stateKeys)
-      fail("Too many state keys");
+      fail(`${path}: Too many state keys`);
     stateKeys.set(name, kind);
   }
-  function node(value: unknown): void {
-    if (++nodeCount > LIMITS.nodes) fail("Node budget exceeded");
-    const o = obj(value);
+  function node(value: unknown, path: string): void {
+    if (++nodeCount > LIMITS.nodes) fail(`${path}: Node budget exceeded`);
+    const o = obj(value, path);
     const optional = ["id"];
     const check = (required: string[], extra: string[] = []) =>
-      fields(o, ["type", ...required], [...optional, ...extra]);
+      fields(o, ["type", ...required], [...optional, ...extra], path);
     if (o.id !== undefined) {
-      key(o.id);
-      if (nodeIds.has(o.id as string)) fail("Duplicate node id");
+      ident(o.id, `${path}.id`);
+      if (nodeIds.has(o.id as string))
+        fail(`${path}.id: Duplicate node id "${o.id as string}"`);
       nodeIds.add(o.id as string);
     }
     switch (o.type) {
       case "text":
         check(["content"], ["variant"]);
-        validateExpr(o.content);
+        validateClonedExpr(o.content, `${path}.content`);
         if (o.variant !== undefined)
-          choice(o.variant, ["body", "title", "subtitle", "caption"]);
+          choice(
+            o.variant,
+            ["body", "title", "subtitle", "caption"],
+            `${path}.variant`,
+          );
         break;
       case "stack":
       case "row":
       case "grid":
       case "card":
         check(["children"], ["gap", "columns", "title"]);
-        arr(o.children, node);
-        if (o.gap !== undefined) num(o.gap, 0, 128);
+        arr(
+          o.children,
+          (child, i) => node(child, `${path}.children[${i}]`),
+          `${path}.children`,
+        );
+        if (o.gap !== undefined) num(o.gap, 0, 128, `${path}.gap`);
         if (o.columns !== undefined) {
           if (o.type !== "grid" && o.type !== "row")
-            fail("columns is only valid on grid and row");
-          num(o.columns, 1, 12);
-          if (!Number.isInteger(o.columns)) fail("Columns must be integer");
+            fail(`${path}.columns: columns is only valid on grid and row`);
+          num(o.columns, 1, 12, `${path}.columns`);
+          if (!Number.isInteger(o.columns))
+            fail(`${path}.columns: Columns must be integer`);
         }
-        if (o.title !== undefined) str(o.title);
+        if (o.title !== undefined) str(o.title, `${path}.title`);
         break;
       case "popover":
         check(["label", "children"]);
-        str(o.label);
-        arr(o.children, node);
+        str(o.label, `${path}.label`);
+        arr(
+          o.children,
+          (child, i) => node(child, `${path}.children[${i}]`),
+          `${path}.children`,
+        );
         break;
       case "tooltip":
         check(["label", "text"]);
-        str(o.label);
-        str(o.text);
+        str(o.label, `${path}.label`);
+        str(o.text, `${path}.text`);
         break;
       case "video": {
         check(["src"], ["poster", "title", "caption"]);
-        url(o.src);
-        if (o.poster !== undefined) url(o.poster);
-        if (o.title !== undefined) str(o.title);
-        if (o.caption !== undefined) str(o.caption);
+        url(o.src, `${path}.src`);
+        if (o.poster !== undefined) url(o.poster, `${path}.poster`);
+        if (o.title !== undefined) str(o.title, `${path}.title`);
+        if (o.caption !== undefined) str(o.caption, `${path}.caption`);
         break;
       }
       case "audio": {
         check(["src"], ["title", "caption"]);
-        url(o.src);
-        if (o.title !== undefined) str(o.title);
-        if (o.caption !== undefined) str(o.caption);
+        url(o.src, `${path}.src`);
+        if (o.title !== undefined) str(o.title, `${path}.title`);
+        if (o.caption !== undefined) str(o.caption, `${path}.caption`);
         break;
       }
       case "image-group": {
-        check([], ["src", "alt", "items", "label", "presentation"]);
-        str(o.alt);
+        check(["alt"], ["src", "items", "label", "presentation"]);
+        str(o.alt, `${path}.alt`);
         const hasSrc = o.src !== undefined;
         const hasItems = o.items !== undefined;
         if (hasSrc === hasItems)
-          fail("Image group needs exactly one of src or items");
+          fail(`${path}: Image group needs exactly one of src or items`);
         if (hasSrc) {
           if (!Array.isArray(o.src) || o.src.length === 0)
-            fail("Image group cannot be empty");
-          arr(o.src, url);
+            fail(`${path}.src: Image group cannot be empty`);
+          arr(o.src, (u, i) => url(u, `${path}.src[${i}]`), `${path}.src`);
         } else {
           if (!Array.isArray(o.items) || o.items.length === 0)
-            fail("Image group cannot be empty");
-          arr(o.items, captionedImage);
+            fail(`${path}.items: Image group cannot be empty`);
+          arr(
+            o.items,
+            (item, i) => captionedImage(item, `${path}.items[${i}]`),
+            `${path}.items`,
+          );
         }
-        if (o.label !== undefined) str(o.label);
+        if (o.label !== undefined) str(o.label, `${path}.label`);
         if (o.presentation !== undefined)
-          choice(o.presentation, ["button", "gallery"]);
+          choice(o.presentation, ["button", "gallery"], `${path}.presentation`);
         break;
       }
       case "carousel":
         check(["children"]);
-        arr(o.children, node);
+        arr(
+          o.children,
+          (child, i) => node(child, `${path}.children[${i}]`),
+          `${path}.children`,
+        );
         break;
       case "icon":
         check(["name"], ["size", "tone"]);
-        str(o.name);
-        if (!/^[a-zA-Z][a-zA-Z0-9-]{0,63}$/.test(o.name)) fail("Invalid icon");
-        if (o.size !== undefined) num(o.size, 8, 128);
-        if (o.tone !== undefined) choice(o.tone, TONES);
+        iconName(o.name, `${path}.name`, "icon");
+        if (o.size !== undefined) num(o.size, 8, 128, `${path}.size`);
+        if (o.tone !== undefined) choice(o.tone, TONES, `${path}.tone`);
         break;
       case "stat":
         check(
           ["label", "value"],
           ["delta", "deltaLabel", "hint", "tone", "icon"],
         );
-        str(o.label);
-        validateExpr(o.value);
-        if (o.delta !== undefined) validateExpr(o.delta);
+        str(o.label, `${path}.label`);
+        validateClonedExpr(o.value, `${path}.value`);
+        if (o.delta !== undefined)
+          validateClonedExpr(o.delta, `${path}.delta`);
         for (const k of ["deltaLabel", "hint"])
-          if (o[k] !== undefined) str(o[k]);
+          if (o[k] !== undefined) str(o[k], `${path}.${k}`);
         if (o.tone !== undefined)
-          choice(o.tone, ["success", "warning", "danger", "accent"]);
-        if (o.icon !== undefined) {
-          str(o.icon);
-          if (!/^[a-zA-Z][a-zA-Z0-9-]{0,63}$/.test(o.icon))
-            fail("Invalid stat icon");
-        }
+          choice(
+            o.tone,
+            ["success", "warning", "danger", "accent"],
+            `${path}.tone`,
+          );
+        if (o.icon !== undefined)
+          iconName(o.icon, `${path}.icon`, "stat icon");
         break;
       case "progress":
         check(["value"], ["max", "label", "tone", "showValue"]);
-        validateExpr(o.value);
-        if (o.max !== undefined) num(o.max, Number.MIN_VALUE);
-        if (o.label !== undefined) str(o.label);
+        validateClonedExpr(o.value, `${path}.value`);
+        if (o.max !== undefined)
+          num(o.max, Number.MIN_VALUE, 1e12, `${path}.max`);
+        if (o.label !== undefined) str(o.label, `${path}.label`);
         if (o.tone !== undefined)
-          choice(o.tone, ["success", "warning", "danger", "info", "accent"]);
+          choice(
+            o.tone,
+            ["success", "warning", "danger", "info", "accent"],
+            `${path}.tone`,
+          );
         if (o.showValue !== undefined && typeof o.showValue !== "boolean")
-          fail("Expected boolean");
+          fail(`${path}.showValue: Expected boolean`);
         break;
       case "status":
         check(["label"], ["tone"]);
-        str(o.label);
-        if (o.tone !== undefined)
-          choice(o.tone, [
-            "muted",
-            "success",
-            "warning",
-            "danger",
-            "info",
-            "accent",
-          ]);
+        str(o.label, `${path}.label`);
+        if (o.tone !== undefined) choice(o.tone, BRIGHT_TONES, `${path}.tone`);
         break;
       case "diagram": {
         check(["steps"], ["direction", "caption"]);
         if (o.direction !== undefined)
-          choice(o.direction, ["horizontal", "vertical"]);
-        if (o.caption !== undefined) str(o.caption);
+          choice(o.direction, ["horizontal", "vertical"], `${path}.direction`);
+        if (o.caption !== undefined) str(o.caption, `${path}.caption`);
         if (!Array.isArray(o.steps) || o.steps.length === 0)
-          fail("Diagram needs steps");
-        if ((o.steps as unknown[]).length > 12) fail("Too many diagram steps");
+          fail(`${path}.steps: Diagram needs steps`);
+        if ((o.steps as unknown[]).length > 12)
+          fail(`${path}.steps: Too many diagram steps (max 12)`);
         const ids = new Set<string>();
-        arr(o.steps, (value) => {
-          const step = obj(value);
-          fields(
-            step,
-            ["id", "label"],
-            ["detail", "tone", "connector", "depth"],
-          );
-          key(step.id);
-          str(step.label);
-          if (ids.has(step.id as string)) fail("Duplicate diagram step");
-          ids.add(step.id as string);
-          if (step.detail !== undefined) str(step.detail);
-          if (step.tone !== undefined) choice(step.tone, BRIGHT_TONES);
-          if (step.connector !== undefined) str(step.connector);
-          if (step.depth !== undefined) {
-            num(step.depth, 0, 2);
-            if (!Number.isInteger(step.depth)) fail("Depth must be integer");
-          }
-        });
+        arr(
+          o.steps,
+          (value, i) => {
+            const sp = `${path}.steps[${i}]`;
+            const step = obj(value, sp);
+            fields(
+              step,
+              ["id", "label"],
+              ["detail", "tone", "connector", "depth"],
+              sp,
+            );
+            ident(step.id, `${sp}.id`);
+            str(step.label, `${sp}.label`);
+            if (ids.has(step.id as string))
+              fail(`${sp}.id: Duplicate diagram step "${step.id as string}"`);
+            ids.add(step.id as string);
+            if (step.detail !== undefined) str(step.detail, `${sp}.detail`);
+            if (step.tone !== undefined)
+              choice(step.tone, BRIGHT_TONES, `${sp}.tone`);
+            if (step.connector !== undefined)
+              str(step.connector, `${sp}.connector`);
+            if (step.depth !== undefined) {
+              num(step.depth, 0, 2, `${sp}.depth`);
+              if (!Number.isInteger(step.depth))
+                fail(`${sp}.depth: Depth must be integer`);
+            }
+          },
+          `${path}.steps`,
+        );
         break;
       }
       case "layers": {
         check(["layers"], ["caption"]);
-        if (o.caption !== undefined) str(o.caption);
-        const walk = (value: unknown, depth: number) => {
+        if (o.caption !== undefined) str(o.caption, `${path}.caption`);
+        const walk = (value: unknown, depth: number, lp: string) => {
           if (!Array.isArray(value) || value.length === 0)
-            fail("Layers need entries");
+            fail(`${lp}: Layers need entries`);
           const entries = value as unknown[];
-          if (entries.length > 6) fail("Too many layers");
-          arr(entries, (entry) => {
-            const layer = obj(entry);
-            fields(
-              layer,
-              ["title"],
-              ["detail", "icon", "tone", "items", "layers"],
-            );
-            str(layer.title);
-            if (layer.detail !== undefined) str(layer.detail);
-            if (layer.icon !== undefined) str(layer.icon);
-            if (layer.tone !== undefined) choice(layer.tone, BRIGHT_TONES);
-            if (layer.items !== undefined) {
-              if (!Array.isArray(layer.items) || layer.items.length === 0)
-                fail("Layer items cannot be empty");
-              const members = layer.items as unknown[];
-              if (members.length > 6) fail("Too many layer items");
-              arr(members, (member) => {
-                const item = obj(member);
-                fields(item, ["label"], ["detail", "icon", "tone"]);
-                str(item.label);
-                if (item.detail !== undefined) str(item.detail);
-                if (item.icon !== undefined) str(item.icon);
-                if (item.tone !== undefined) choice(item.tone, BRIGHT_TONES);
-              });
-            }
-            if (layer.layers !== undefined) {
-              if (depth >= 2) fail("Layers nest too deep");
-              walk(layer.layers, depth + 1);
-            }
-            if (layer.items !== undefined && layer.layers !== undefined)
-              fail("A layer cannot hold items and nested layers together");
-          });
+          if (entries.length > 6) fail(`${lp}: Too many layers (max 6)`);
+          arr(
+            entries,
+            (entry, i) => {
+              const ep = `${lp}[${i}]`;
+              const layer = obj(entry, ep);
+              fields(
+                layer,
+                ["title"],
+                ["detail", "icon", "tone", "items", "layers"],
+                ep,
+              );
+              str(layer.title, `${ep}.title`);
+              if (layer.detail !== undefined) str(layer.detail, `${ep}.detail`);
+              if (layer.icon !== undefined)
+                iconName(layer.icon, `${ep}.icon`, "layer icon");
+              if (layer.tone !== undefined)
+                choice(layer.tone, BRIGHT_TONES, `${ep}.tone`);
+              if (layer.items !== undefined) {
+                if (!Array.isArray(layer.items) || layer.items.length === 0)
+                  fail(`${ep}.items: Layer items cannot be empty`);
+                const members = layer.items as unknown[];
+                if (members.length > 6)
+                  fail(`${ep}.items: Too many layer items (max 6)`);
+                arr(
+                  members,
+                  (member, j) => {
+                    const mp = `${ep}.items[${j}]`;
+                    const item = obj(member, mp);
+                    fields(item, ["label"], ["detail", "icon", "tone"], mp);
+                    str(item.label, `${mp}.label`);
+                    if (item.detail !== undefined)
+                      str(item.detail, `${mp}.detail`);
+                    if (item.icon !== undefined)
+                      iconName(item.icon, `${mp}.icon`, "layer item icon");
+                    if (item.tone !== undefined)
+                      choice(item.tone, BRIGHT_TONES, `${mp}.tone`);
+                  },
+                  `${ep}.items`,
+                );
+              }
+              if (layer.layers !== undefined) {
+                if (depth >= 2) fail(`${ep}.layers: Layers nest too deep`);
+                walk(layer.layers, depth + 1, `${ep}.layers`);
+              }
+              if (layer.items !== undefined && layer.layers !== undefined)
+                fail(
+                  `${ep}: A layer cannot hold items and nested layers together`,
+                );
+            },
+            lp,
+          );
         };
-        walk(o.layers, 0);
+        walk(o.layers, 0, `${path}.layers`);
         break;
       }
       case "meta": {
         check(["items"]);
         if (!Array.isArray(o.items) || o.items.length === 0)
-          fail("Meta strip cannot be empty");
-        arr(o.items, (value) => {
-          const item = obj(value);
-          fields(item, ["text"], ["icon"]);
-          str(item.text);
-          if (item.icon !== undefined) {
-            str(item.icon);
-            if (!/^[a-zA-Z][a-zA-Z0-9-]{0,63}$/.test(item.icon))
-              fail("Invalid meta icon");
-          }
-        });
+          fail(`${path}.items: Meta strip cannot be empty`);
+        arr(
+          o.items,
+          (value, i) => {
+            const mp = `${path}.items[${i}]`;
+            const item = obj(value, mp);
+            fields(item, ["text"], ["icon"], mp);
+            str(item.text, `${mp}.text`);
+            if (item.icon !== undefined)
+              iconName(item.icon, `${mp}.icon`, "meta icon");
+          },
+          `${path}.items`,
+        );
         break;
       }
       case "entity-list": {
         check(["entityIds"], ["layout"]);
         if (!Array.isArray(o.entityIds) || o.entityIds.length === 0)
-          fail("Entity list cannot be empty");
-        arr(o.entityIds, (value) => {
-          key(value);
-          refs.push(value as string);
-        });
-        if (o.layout !== undefined) choice(o.layout, ["compact", "feature"]);
+          fail(`${path}.entityIds: Entity list cannot be empty`);
+        arr(
+          o.entityIds,
+          (value, i) => {
+            ident(value, `${path}.entityIds[${i}]`);
+            refs.push({
+              id: value as string,
+              path: `${path}.entityIds[${i}]`,
+            });
+          },
+          `${path}.entityIds`,
+        );
+        if (o.layout !== undefined)
+          choice(o.layout, ["compact", "feature"], `${path}.layout`);
         break;
       }
       case "image":
         check(["src", "alt"], ["caption"]);
-        url(o.src);
-        str(o.alt);
-        if (o.caption !== undefined) str(o.caption);
+        url(o.src, `${path}.src`);
+        str(o.alt, `${path}.alt`);
+        if (o.caption !== undefined) str(o.caption, `${path}.caption`);
         break;
       case "entity-ref":
         check(["entityId"]);
-        key(o.entityId);
-        refs.push(o.entityId as string);
+        ident(o.entityId, `${path}.entityId`);
+        refs.push({ id: o.entityId as string, path: `${path}.entityId` });
         break;
       case "button":
         check(["label", "action"], ["variant", "disabled"]);
-        str(o.label);
-        action(o.action);
+        str(o.label, `${path}.label`);
+        action(o.action, `${path}.action`);
         if ((o.action as Obj).type === "open-entity")
-          refs.push((o.action as Obj).entityId as string);
+          refs.push({
+            id: (o.action as Obj).entityId as string,
+            path: `${path}.action.entityId`,
+          });
         if (o.variant !== undefined)
-          choice(o.variant, ["primary", "secondary", "ghost"]);
-        if (o.disabled !== undefined) validateExpr(o.disabled);
+          choice(
+            o.variant,
+            ["primary", "secondary", "ghost"],
+            `${path}.variant`,
+          );
+        if (o.disabled !== undefined)
+          validateClonedExpr(o.disabled, `${path}.disabled`);
         break;
       case "input": {
         check(["stateKey"], ["label", "placeholder", "inputType"]);
+        if (o.inputType !== undefined)
+          choice(o.inputType, ["text", "number", "date"], `${path}.inputType`);
         const kind = o.inputType === "number" ? "number" : "string";
-        stateKey(o.stateKey, kind);
+        stateKey(o.stateKey, kind, `${path}.stateKey`);
         controls.push({
           key: o.stateKey as string,
           kind,
           inputType: (o.inputType as "text" | "number" | "date") ?? "text",
         });
-        if (o.label !== undefined) str(o.label);
-        if (o.placeholder !== undefined) str(o.placeholder);
-        if (o.inputType !== undefined)
-          choice(o.inputType, ["text", "number", "date"]);
+        if (o.label !== undefined) str(o.label, `${path}.label`);
+        if (o.placeholder !== undefined)
+          str(o.placeholder, `${path}.placeholder`);
         break;
       }
       case "checkbox":
         check(["stateKey", "label"]);
-        stateKey(o.stateKey, "boolean");
+        stateKey(o.stateKey, "boolean", `${path}.stateKey`);
         controls.push({ key: o.stateKey as string, kind: "boolean" });
-        str(o.label);
+        str(o.label, `${path}.label`);
         break;
       case "radio":
       case "segmented":
       case "select": {
         check(["stateKey", "options"], ["label", "layout"]);
-        stateKey(o.stateKey, "option");
-        if (o.label !== undefined) str(o.label);
+        stateKey(o.stateKey, "option", `${path}.stateKey`);
+        if (o.label !== undefined) str(o.label, `${path}.label`);
         if (o.layout !== undefined) {
-          if (o.type !== "radio") fail("layout is only valid on radio");
-          choice(o.layout, ["row", "column"]);
+          if (o.type !== "radio")
+            fail(`${path}.layout: layout is only valid on radio`);
+          choice(o.layout, ["row", "column"], `${path}.layout`);
         }
         if (!Array.isArray(o.options) || o.options.length === 0)
-          fail("Options cannot be empty");
-        arr(o.options, (x) => {
-          const p = obj(x);
-          fields(p, ["label", "value"]);
-          str(p.label);
-          scalar(p.value);
-          if (p.value === null) fail("Option value cannot be null");
-        });
+          fail(`${path}.options: Options cannot be empty`);
+        const seenValues = new Set<string>();
+        arr(
+          o.options,
+          (x, i) => {
+            const op = `${path}.options[${i}]`;
+            const p = obj(x, op);
+            fields(p, ["label", "value"], [], op);
+            str(p.label, `${op}.label`);
+            scalar(p.value, `${op}.value`);
+            if (p.value === null) fail(`${op}.value: Option value cannot be null`);
+            const keySig = scalarKey(p.value as Scalar);
+            if (seenValues.has(keySig))
+              fail(`${op}.value: Duplicate option value`);
+            seenValues.add(keySig);
+          },
+          `${path}.options`,
+        );
         controls.push({
           key: o.stateKey as string,
           kind: "option",
@@ -1273,12 +1495,13 @@ export function parseRichSpec(input: unknown): RichSpec {
       }
       case "slider":
         check(["stateKey", "min", "max"], ["label", "step"]);
-        stateKey(o.stateKey, "number");
-        num(o.min);
-        num(o.max);
+        stateKey(o.stateKey, "number", `${path}.stateKey`);
+        num(o.min, -1e12, 1e12, `${path}.min`);
+        num(o.max, -1e12, 1e12, `${path}.max`);
         if ((o.min as number) >= (o.max as number))
-          fail("Invalid slider range");
-        if (o.step !== undefined) num(o.step, Number.MIN_VALUE);
+          fail(`${path}: Invalid slider range (min must be < max)`);
+        if (o.step !== undefined)
+          num(o.step, 1e-9, (o.max as number) - (o.min as number), `${path}.step`);
         controls.push({
           key: o.stateKey as string,
           kind: "number",
@@ -1286,45 +1509,61 @@ export function parseRichSpec(input: unknown): RichSpec {
           max: o.max as number,
           step: (o.step as number | undefined) ?? 1,
         });
-        if (o.label !== undefined) str(o.label);
+        if (o.label !== undefined) str(o.label, `${path}.label`);
         break;
       case "switch":
         check(["stateKey"], ["label"]);
-        stateKey(o.stateKey, "boolean");
+        stateKey(o.stateKey, "boolean", `${path}.stateKey`);
         controls.push({ key: o.stateKey as string, kind: "boolean" });
-        if (o.label !== undefined) str(o.label);
+        if (o.label !== undefined) str(o.label, `${path}.label`);
         break;
       case "computed":
         check(["expr"], ["label"]);
-        validateExpr(o.expr);
-        if (o.label !== undefined) str(o.label);
+        validateClonedExpr(o.expr, `${path}.expr`);
+        if (o.label !== undefined) str(o.label, `${path}.label`);
         break;
       case "conditional":
         check(["when", "children"], ["elseChildren"]);
-        validateExpr(o.when);
-        arr(o.children, node);
-        if (o.elseChildren !== undefined) arr(o.elseChildren, node);
+        validateClonedExpr(o.when, `${path}.when`);
+        arr(
+          o.children,
+          (child, i) => node(child, `${path}.children[${i}]`),
+          `${path}.children`,
+        );
+        if (o.elseChildren !== undefined)
+          arr(
+            o.elseChildren,
+            (child, i) => node(child, `${path}.elseChildren[${i}]`),
+            `${path}.elseChildren`,
+          );
         break;
       case "tabs": {
         check(["stateKey", "tabs"]);
-        stateKey(o.stateKey, "string");
+        stateKey(o.stateKey, "string", `${path}.stateKey`);
         if (!Array.isArray(o.tabs) || o.tabs.length === 0)
-          fail("Tabs cannot be empty");
+          fail(`${path}.tabs: Tabs cannot be empty`);
         const ids = new Set<string>();
-        arr(o.tabs, (t) => {
-          const p = obj(t);
-          fields(p, ["id", "label", "children"], ["icon"]);
-          key(p.id);
-          str(p.label);
-          if (p.icon !== undefined) {
-            str(p.icon);
-            if (!/^[a-zA-Z][a-zA-Z0-9-]{0,63}$/.test(p.icon))
-              fail("Invalid tab icon");
-          }
-          if (ids.has(p.id as string)) fail("Duplicate tab id");
-          ids.add(p.id as string);
-          arr(p.children, node);
-        });
+        arr(
+          o.tabs,
+          (t, i) => {
+            const tp = `${path}.tabs[${i}]`;
+            const p = obj(t, tp);
+            fields(p, ["id", "label", "children"], ["icon"], tp);
+            ident(p.id, `${tp}.id`);
+            str(p.label, `${tp}.label`);
+            if (p.icon !== undefined)
+              iconName(p.icon, `${tp}.icon`, "tab icon");
+            if (ids.has(p.id as string))
+              fail(`${tp}.id: Duplicate tab id "${p.id as string}"`);
+            ids.add(p.id as string);
+            arr(
+              p.children,
+              (child, j) => node(child, `${tp}.children[${j}]`),
+              `${tp}.children`,
+            );
+          },
+          `${path}.tabs`,
+        );
         controls.push({
           key: o.stateKey as string,
           kind: "string",
@@ -1338,58 +1577,84 @@ export function parseRichSpec(input: unknown): RichSpec {
           ["sortable", "filterable", "filterPlaceholder", "caption", "empty"],
         );
         const keys = new Set<string>();
-        arr(o.columns, (c) => {
-          const p = obj(c);
-          fields(
-            p,
-            ["key", "label"],
-            ["align", "format", "tones", "max", "tone"],
-          );
-          key(p.key);
-          str(p.label);
-          if (p.align !== undefined)
-            choice(p.align, ["left", "right", "center"]);
-          if (p.format !== undefined)
-            choice(p.format, ["text", "number", "status", "progress"]);
-          if (p.max !== undefined) {
-            num(p.max, Number.MIN_VALUE);
-            if (p.format !== "progress") fail("max requires format: progress");
-          }
-          if (p.tone !== undefined) {
-            choice(p.tone, ["accent", "success", "warning", "danger", "info"]);
-            if (p.format !== "progress") fail("tone requires format: progress");
-          }
-          if (p.tones !== undefined) {
-            if (p.format !== undefined && p.format !== "status")
-              fail("tones require format: status");
-            const tones = obj(p.tones);
-            const entries = Object.entries(tones);
-            if (entries.length === 0 || entries.length > 32)
-              fail("Invalid tone map size");
-            for (const [label, tone] of entries) {
-              if (label.length === 0 || label.length > 64)
-                fail("Invalid tone label");
-              choice(tone, BRIGHT_TONES);
+        arr(
+          o.columns,
+          (c, i) => {
+            const cp = `${path}.columns[${i}]`;
+            const p = obj(c, cp);
+            fields(
+              p,
+              ["key", "label"],
+              ["align", "format", "tones", "max", "tone"],
+              cp,
+            );
+            ident(p.key, `${cp}.key`);
+            str(p.label, `${cp}.label`);
+            if (p.align !== undefined)
+              choice(p.align, ["left", "right", "center"], `${cp}.align`);
+            if (p.format !== undefined)
+              choice(
+                p.format,
+                ["text", "number", "status", "progress"],
+                `${cp}.format`,
+              );
+            if (p.max !== undefined) {
+              num(p.max, Number.MIN_VALUE, 1e12, `${cp}.max`);
+              if (p.format !== "progress")
+                fail(`${cp}.max: max requires format: progress`);
             }
-          }
-          if (keys.has(p.key as string)) fail("Duplicate column");
-          keys.add(p.key as string);
-        });
-        arr(o.rows, (r) => {
-          for (const [k, v] of Object.entries(obj(r))) {
-            if (!keys.has(k)) fail("Unknown table column");
-            validateExpr(v);
-          }
-        });
+            if (p.tone !== undefined) {
+              choice(
+                p.tone,
+                ["accent", "success", "warning", "danger", "info"],
+                `${cp}.tone`,
+              );
+              if (p.format !== "progress")
+                fail(`${cp}.tone: tone requires format: progress`);
+            }
+            if (p.tones !== undefined) {
+              if (p.format !== undefined && p.format !== "status")
+                fail(`${cp}.tones: tones require format: status`);
+              const tones = obj(p.tones, `${cp}.tones`);
+              const entries = Object.entries(tones);
+              if (entries.length === 0 || entries.length > 32)
+                fail(`${cp}.tones: Invalid tone map size`);
+              for (const [label, tone] of entries) {
+                if (label.length === 0 || label.length > 64)
+                  fail(`${cp}.tones: Invalid tone label`);
+                choice(tone, BRIGHT_TONES, `${cp}.tones[${JSON.stringify(label)}]`);
+              }
+            }
+            if (keys.has(p.key as string))
+              fail(`${cp}.key: Duplicate column "${p.key as string}"`);
+            keys.add(p.key as string);
+          },
+          `${path}.columns`,
+        );
+        arr(
+          o.rows,
+          (r, i) => {
+            const rp = `${path}.rows[${i}]`;
+            for (const [k, v] of Object.entries(obj(r, rp))) {
+              if (!keys.has(k))
+                fail(
+                  `${rp}.${k}: Unknown table column (declared: ${[...keys].join(", ")})`,
+                );
+              validateClonedExpr(v, `${rp}.${k}`);
+            }
+          },
+          `${path}.rows`,
+        );
         for (const k of ["sortable", "filterable"])
           if (o[k] !== undefined && typeof o[k] !== "boolean")
-            fail("Expected boolean");
+            fail(`${path}.${k}: Expected boolean`);
         if (o.filterPlaceholder !== undefined) {
-          str(o.filterPlaceholder);
-          if (o.filterable !== true) fail("filterPlaceholder needs filterable");
+          str(o.filterPlaceholder, `${path}.filterPlaceholder`);
+          if (o.filterable !== true)
+            fail(`${path}.filterPlaceholder: filterPlaceholder needs filterable`);
         }
-        if (o.caption !== undefined) str(o.caption);
-        if (o.empty !== undefined) str(o.empty);
+        if (o.caption !== undefined) str(o.caption, `${path}.caption`);
+        if (o.empty !== undefined) str(o.empty, `${path}.empty`);
         break;
       }
       case "chart": {
@@ -1405,94 +1670,135 @@ export function parseRichSpec(input: unknown): RichSpec {
             "caption",
           ],
         );
-        choice(o.kind, ["bar", "line", "area", "donut", "scatter"]);
+        choice(
+          o.kind,
+          ["bar", "line", "area", "donut", "scatter"],
+          `${path}.kind`,
+        );
         if (o.kind === "scatter") {
           if (
             o.data !== undefined ||
             o.series !== undefined ||
             o.categories !== undefined
           )
-            fail("Scatter uses points only");
+            fail(`${path}: Scatter uses points only`);
           if (!Array.isArray(o.points) || o.points.length === 0)
-            fail("Scatter needs points");
+            fail(`${path}.points: Scatter needs points`);
           if ((o.points as unknown[]).length > 200)
-            fail("Too many scatter points");
-          arr(o.points, (point) => {
-            const p = obj(point);
-            fields(p, ["x", "y"], ["label"]);
-            num(p.x);
-            num(p.y);
-            if (p.label !== undefined) str(p.label);
-          });
-          if (o.xUnit !== undefined) str(o.xUnit);
-          if (o.unit !== undefined) str(o.unit);
-          if (o.caption !== undefined) str(o.caption);
+            fail(`${path}.points: Too many scatter points (max 200)`);
+          arr(
+            o.points,
+            (point, i) => {
+              const pp = `${path}.points[${i}]`;
+              const p = obj(point, pp);
+              fields(p, ["x", "y"], ["label"], pp);
+              num(p.x, -1e12, 1e12, `${pp}.x`);
+              num(p.y, -1e12, 1e12, `${pp}.y`);
+              if (p.label !== undefined) str(p.label, `${pp}.label`);
+            },
+            `${path}.points`,
+          );
+          if (o.xUnit !== undefined) str(o.xUnit, `${path}.xUnit`);
+          if (o.unit !== undefined) str(o.unit, `${path}.unit`);
+          if (o.caption !== undefined) str(o.caption, `${path}.caption`);
           break;
         }
-        if (o.points !== undefined) fail("points require kind: scatter");
-        if (o.xUnit !== undefined) fail("xUnit requires kind: scatter");
+        if (o.points !== undefined)
+          fail(`${path}.points: points require kind: scatter`);
+        if (o.xUnit !== undefined)
+          fail(`${path}.xUnit: xUnit requires kind: scatter`);
         if (o.data !== undefined && o.series !== undefined)
-          fail("Chart uses data or series, not both");
+          fail(`${path}: Chart uses data or series, not both`);
         if (o.data === undefined && o.series === undefined)
-          fail("Chart needs data or series");
+          fail(`${path}: Chart needs data or series`);
         if (o.categories !== undefined && o.series === undefined)
-          fail("categories require series");
+          fail(`${path}.categories: categories require series`);
         if (o.data !== undefined) {
           if (!Array.isArray(o.data) || o.data.length === 0)
-            fail("Chart data cannot be empty");
-          arr(o.data, (d) => {
-            const p = obj(d);
-            fields(p, ["label", "value"]);
-            str(p.label);
-            validateExpr(p.value);
-          });
+            fail(`${path}.data: Chart data cannot be empty`);
+          arr(
+            o.data,
+            (d, i) => {
+              const dp = `${path}.data[${i}]`;
+              const p = obj(d, dp);
+              fields(p, ["label", "value"], [], dp);
+              str(p.label, `${dp}.label`);
+              validateClonedExpr(p.value, `${dp}.value`);
+            },
+            `${path}.data`,
+          );
         }
         if (o.series !== undefined) {
-          if (o.kind === "donut") fail("Donut uses data only");
+          if (o.kind === "donut") fail(`${path}.series: Donut uses data only`);
           if (!Array.isArray(o.categories) || o.categories.length === 0)
-            fail("Series needs categories");
-          arr(o.categories, str);
+            fail(`${path}.categories: Series needs categories`);
+          arr(
+            o.categories,
+            (c, i) => str(c, `${path}.categories[${i}]`),
+            `${path}.categories`,
+          );
           const length = (o.categories as unknown[]).length;
           if (!Array.isArray(o.series) || o.series.length === 0)
-            fail("Series cannot be empty");
-          if ((o.series as unknown[]).length > 6) fail("Too many chart series");
-          arr(o.series, (s) => {
-            const p = obj(s);
-            fields(p, ["label", "values"]);
-            str(p.label);
-            if (!Array.isArray(p.values) || p.values.length !== length)
-              fail("Series length must match categories");
-            (p.values as unknown[]).forEach(validateExpr);
-          });
+            fail(`${path}.series: Series cannot be empty`);
+          if ((o.series as unknown[]).length > 6)
+            fail(`${path}.series: Too many chart series (max 6)`);
+          arr(
+            o.series,
+            (s, i) => {
+              const sp = `${path}.series[${i}]`;
+              const p = obj(s, sp);
+              fields(p, ["label", "values"], [], sp);
+              str(p.label, `${sp}.label`);
+              if (!Array.isArray(p.values) || p.values.length !== length)
+                fail(
+                  `${sp}.values: Series length must match categories (${length})`,
+                );
+              (p.values as unknown[]).forEach((v, j) =>
+                validateClonedExpr(v, `${sp}.values[${j}]`),
+              );
+            },
+            `${path}.series`,
+          );
         }
-        if (o.unit !== undefined) str(o.unit);
-        if (o.caption !== undefined) str(o.caption);
+        if (o.unit !== undefined) str(o.unit, `${path}.unit`);
+        if (o.caption !== undefined) str(o.caption, `${path}.caption`);
         break;
       }
       case "callout":
         check(["content"], ["tone", "title"]);
-        if (o.title !== undefined) str(o.title);
-        validateExpr(o.content);
-        if (o.tone !== undefined)
-          choice(o.tone, ["info", "success", "warning", "error"]);
+        if (o.title !== undefined) str(o.title, `${path}.title`);
+        validateClonedExpr(o.content, `${path}.content`);
+        if (o.tone !== undefined) {
+          choice(
+            o.tone,
+            ["info", "success", "warning", "error", "danger"],
+            `${path}.tone`,
+          );
+          if (o.tone === "danger") o.tone = "error";
+        }
         break;
       case "divider":
         check([], ["label"]);
-        if (o.label !== undefined) str(o.label);
+        if (o.label !== undefined) str(o.label, `${path}.label`);
         break;
       case "code":
         check(["code"], ["language", "title", "lineNumbers"]);
-        str(o.code);
-        if (o.language !== undefined) str(o.language);
-        if (o.title !== undefined) str(o.title);
+        str(o.code, `${path}.code`);
+        if (o.language !== undefined) str(o.language, `${path}.language`);
+        if (o.title !== undefined) str(o.title, `${path}.title`);
         if (o.lineNumbers !== undefined && typeof o.lineNumbers !== "boolean")
-          fail("Expected boolean");
+          fail(`${path}.lineNumbers: Expected boolean`);
         break;
-      default:
-        fail("Unknown node type");
+      default: {
+        const hint =
+          typeof o.type === "string" ? NODE_TYPE_HINTS[o.type] : undefined;
+        fail(
+          `${path}.type: Unknown node type ${JSON.stringify(o.type)}${hint ? ` (${hint})` : ""}`,
+        );
+      }
     }
   }
-  arr(root.nodes, node);
+  arr(root.nodes, (n, i) => node(n, `$.nodes[${i}]`), "$.nodes");
   // Controls may share a state key only when every one of them accepts the same
   // values. A switch/slider pair is rejected by stateKey(); this second pass
   // catches compatible kinds with incompatible ranges or option domains, which
@@ -1510,9 +1816,11 @@ export function parseRichSpec(input: unknown): RichSpec {
     for (const control of controls) {
       if (!Object.hasOwn(state, control.key)) continue;
       if (!stateValueFits(domainOfControl(control), state[control.key]!))
-        fail(`Invalid initial value for "${control.key}"`);
+        fail(`$.initialState.${control.key}: Invalid initial value for "${control.key}"`);
     }
   }
-  for (const id of refs) if (!entityIds.has(id)) fail(`Unknown entity: ${id}`);
+  for (const ref of refs)
+    if (!entityIds.has(ref.id))
+      fail(`${ref.path}: Unknown entity: ${ref.id}`);
   return root as unknown as RichSpec;
 }

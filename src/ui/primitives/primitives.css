@@ -1,9 +1,3 @@
-.ru-primitive-demo-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1rem;
-}
 .ru-primitive-popover,
 .ru-primitive-tooltip,
 .ru-primitive-gallery {
@@ -153,16 +147,24 @@
   outline-offset: 2px;
 }
 [data-theme="dark"] .ru-primitive-gallery,
-[data-theme="dark"] .ru-primitive-popover {
-  --ru-primitive-surface: #252525;
-  --ru-primitive-ink: #eee;
-  --ru-primitive-border: #666;
+[data-theme="dark"] .ru-primitive-popover,
+[data-theme="dark"] .ru-primitive-tooltip,
+body[data-ds-dark-theme] .ru-primitive-gallery,
+body[data-ds-dark-theme] .ru-primitive-popover,
+body[data-ds-dark-theme] .ru-primitive-tooltip,
+.dark .ru-primitive-gallery,
+.dark .ru-primitive-popover,
+.dark .ru-primitive-tooltip {
+  --ru-primitive-surface: var(--ru-bg, #252525);
+  --ru-primitive-ink: var(--ru-ink, #ececec);
+  --ru-primitive-border: var(--ru-border-strong, #4a4a4d);
 }
 [data-theme="light"] .ru-primitive-gallery,
-[data-theme="light"] .ru-primitive-popover {
-  --ru-primitive-surface: #fff;
-  --ru-primitive-ink: #202020;
-  --ru-primitive-border: #888;
+[data-theme="light"] .ru-primitive-popover,
+[data-theme="light"] .ru-primitive-tooltip {
+  --ru-primitive-surface: var(--ru-bg, #fff);
+  --ru-primitive-ink: var(--ru-ink, #202020);
+  --ru-primitive-border: var(--ru-border-strong, #888);
 }
 .ru-primitive-lightbox-caption {
   margin: 0.75rem 0 0;

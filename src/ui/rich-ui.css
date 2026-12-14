@@ -53,6 +53,9 @@
   width: 100%;
   min-width: 0;
   color: var(--ru-ink);
+  --ru-primitive-surface: var(--ru-bg);
+  --ru-primitive-ink: var(--ru-ink);
+  --ru-primitive-border: var(--ru-border-strong);
   font-family: inherit;
   font-size: 15px;
   line-height: 1.62;
@@ -62,7 +65,8 @@
 }
 
 [data-theme="dark"] .rich-ui,
-.rich-ui[data-theme="dark"] {
+.rich-ui[data-theme="dark"],
+.dark .rich-ui {
   --ru-bg: #212121;
   --ru-surface: #2a2a2b;
   --ru-surface-2: #353537;
@@ -231,6 +235,7 @@ body[data-ds-dark-theme] .rich-ui {
   --ru-border-strong: var(--dsw-alias-border-l2, #4a4a4d);
   --ru-grid: var(--dsw-alias-border-l1, #343436);
   --ru-accent: var(--dsw-alias-state-business-primary, #6fc5a6);
+  --ru-accent-ink: #10231c;
   --ru-accent-soft: color-mix(
     in srgb,
     var(--dsw-alias-state-business-primary, #6fc5a6) 18%,
@@ -794,7 +799,7 @@ body[data-ds-dark-theme] .rich-ui {
   flex: 1 1 0;
   min-width: 0;
 }
-.ru-choice-options {
+.ru-segmented .ru-choice-options {
   gap: 3px;
 }
 .ru-segmented .ru-choice-options input {
@@ -1209,7 +1214,7 @@ body[data-ds-dark-theme] .rich-ui {
   background: transparent;
 }
 .ru-card .ru-table-wrap th {
-  background: transparent;
+  background: var(--ru-bg);
   border-bottom: 1px solid var(--ru-border-strong);
 }
 .rich-ui table {
@@ -2855,9 +2860,49 @@ button.ru-inline-entity:hover {
   font-weight: 600;
 }
 
-/* Scatter ----------------------------------------------------------------- */
+/* Scatter & interactive chart controls ------------------------------------ */
+.ru-grid-line {
+  stroke: var(--ru-grid);
+  stroke-width: 1;
+}
 .ru-chart-scatter .ru-grid-line-x {
   opacity: 0.45;
+}
+.ru-chart-legend-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: opacity 120ms ease, background 120ms ease;
+}
+.ru-chart-legend-btn:hover {
+  background: var(--ru-surface);
+}
+.ru-chart-legend-btn[data-hidden="true"] {
+  opacity: 0.42;
+  text-decoration: line-through;
+}
+.ru-chart-legend-btn > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+}
+.ru-code-wrap pre,
+.ru-code-wrap code,
+.ru-code-wrap .ru-code-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ru-code-action-label {
+  font-size: 13px;
+  line-height: 1;
 }
 .ru-axis-line {
   stroke: var(--ru-border-strong);

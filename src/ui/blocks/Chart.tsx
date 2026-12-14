@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { evaluate } from "../../core/evaluator";
 import type { ChartNode, Scalar } from "../../core/schema";
+import { t } from "../i18n";
 import { formatNumber } from "./Metrics";
 
 const COLORS = [
@@ -120,7 +121,7 @@ function readSeries(
       series: node.series.map((entry) => ({
         label: entry.label,
         values: entry.values.map((value) =>
-          chartNumber(evaluate(value, state)),
+          chartNumber(evaluate(value, state, true)),
         ),
       })),
     };
@@ -129,14 +130,16 @@ function readSeries(
     categories: data.map((entry) => entry.label),
     series: [
       {
-        label: node.kind === "donut" ? "Share" : "Value",
-        values: data.map((entry) => chartNumber(evaluate(entry.value, state))),
+        label: node.kind === "donut" ? t("share") : t("value"),
+        values: data.map((entry) =>
+          chartNumber(evaluate(entry.value, state, true)),
+        ),
       },
     ],
   };
 }
 
-export function Chart({
+export const Chart = React.memo(function Chart({
   node,
   state,
 }: {
@@ -147,6 +150,9 @@ export function Chart({
   const measured = useContainerWidth(shell);
   const gradient = useId().replace(/:/g, "");
   const [hover, setHover] = useState<number | null>(null);
+  const [hiddenSeries, setHiddenSeries] = useState<Set<number>>(
+    () => new Set(),
+  );
   const W =
     measured > 0 ? Math.min(680, Math.max(280, Math.round(measured))) : 680;
   const narrow = W < 520;
@@ -170,20 +176,33 @@ export function Chart({
     return (
       <div className="ru-chart-shell" ref={shell}>
         <p role="alert" className="ru-evaluation-error">
-          Could not render the chart.
+          {t("chartError")}
         </p>
       </div>
     );
   }
-  const { categories, series } = model;
+  const { categories, series: allSeries } = model;
+  const activeSeriesEntries = allSeries
+    .map((entry, idx) => ({ entry, colorIndex: idx }))
+    .filter((item) => !hiddenSeries.has(item.colorIndex));
+  const series =
+    activeSeriesEntries.length > 0
+      ? activeSeriesEntries.map((item) => item.entry)
+      : allSeries;
+  const colorIndices =
+    activeSeriesEntries.length > 0
+      ? activeSeriesEntries.map((item) => item.colorIndex)
+      : allSeries.map((_, idx) => idx);
+  const safeHover =
+    hover !== null && hover >= 0 && hover < categories.length ? hover : null;
   if (
     node.kind === "donut" &&
-    series.some((entry) => entry.values.some((v) => v < 0))
+    allSeries.some((entry) => entry.values.some((v) => v < 0))
   )
     return (
       <div className="ru-chart-shell" ref={shell}>
         <p role="alert" className="ru-evaluation-error">
-          Donut values cannot be negative.
+          {t("donutNegative")}
         </p>
       </div>
     );
@@ -208,7 +227,7 @@ export function Chart({
         (categories.length === 1
           ? plotW / 2
           : (index * plotW) / (categories.length - 1));
-  const multi = series.length > 1;
+  const multi = allSeries.length > 1;
   const labelEvery = Math.ceil(categories.length / (narrow ? 6 : 9));
   const description = `${
     node.kind === "donut"
@@ -218,14 +237,26 @@ export function Chart({
         : node.kind === "area"
           ? "Area chart"
           : "Line chart"
-  }: ${categories.length} categories${multi ? `, ${series.length} series` : ""}`;
+  }: ${categories.length} categories${multi ? `, ${allSeries.length} series` : ""}`;
 
   if (categories.length === 0)
     return (
       <div className="ru-chart-shell" ref={shell}>
-        <p className="ru-empty">No data for the chart.</p>
+        <p className="ru-empty">{t("chartNoData")}</p>
       </div>
     );
+
+  const toggleSeries = (idx: number) => {
+    setHiddenSeries((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) {
+        next.delete(idx);
+      } else if (allSeries.length - next.size > 1) {
+        next.add(idx);
+      }
+      return next;
+    });
+  };
 
   return (
     <div className="ru-chart-shell" ref={shell}>
@@ -243,6 +274,8 @@ export function Chart({
                 unit={node.unit}
                 centerX={W / 2}
                 centerY={H / 2 - 6}
+                hover={safeHover}
+                onHover={setHover}
               />
             ) : (
               <>
@@ -293,7 +326,7 @@ export function Chart({
                         const barHeight = Math.abs(y(value) - y(0));
                         return (
                           <rect
-                            key={`${label}-${s}`}
+                            key={`${index}:${label}-${s}`}
                             x={
                               x(index) -
                               groupWidth / 2 +
@@ -307,9 +340,11 @@ export function Chart({
                             )}
                             height={Math.max(0, barHeight)}
                             rx="4"
-                            fill={COLORS[s % COLORS.length]}
+                            fill={COLORS[(colorIndices[s] ?? s) % COLORS.length]}
                             opacity={
-                              hover === null || hover === index ? 1 : 0.45
+                              safeHover === null || safeHover === index
+                                ? 1
+                                : 0.45
                             }
                           />
                         );
@@ -327,8 +362,10 @@ export function Chart({
                             `${index === 0 ? "M" : "L"} ${point.px} ${point.py}`,
                         )
                         .join(" ");
+                      const seriesColor =
+                        COLORS[(colorIndices[s] ?? s) % COLORS.length];
                       return (
-                        <g key={entry.label}>
+                        <g key={`${s}:${entry.label}`}>
                           {node.kind === "area" && (
                             <>
                               <defs>
@@ -341,12 +378,12 @@ export function Chart({
                                 >
                                   <stop
                                     offset="0%"
-                                    stopColor={COLORS[s % COLORS.length]}
+                                    stopColor={seriesColor}
                                     stopOpacity="0.28"
                                   />
                                   <stop
                                     offset="100%"
-                                    stopColor={COLORS[s % COLORS.length]}
+                                    stopColor={seriesColor}
                                     stopOpacity="0"
                                   />
                                 </linearGradient>
@@ -360,7 +397,7 @@ export function Chart({
                           <path
                             d={line}
                             fill="none"
-                            stroke={COLORS[s % COLORS.length]}
+                            stroke={seriesColor}
                             strokeWidth="2.5"
                             strokeLinecap="round"
                             strokeLinejoin="round"
@@ -370,67 +407,98 @@ export function Chart({
                               key={index}
                               cx={point.px}
                               cy={point.py}
-                              r={hover === index ? 5.5 : 4}
+                              r={safeHover === index ? 5.5 : 4}
                               fill="var(--ru-bg)"
-                              stroke={COLORS[s % COLORS.length]}
+                              stroke={seriesColor}
                               strokeWidth="2.5"
                             />
                           ))}
                         </g>
                       );
                     })}
-                {categories.map((label, index) => (
-                  <rect
-                    key={`hit-${label}-${index}`}
-                    x={M.left + slot * index}
-                    y={M.top}
-                    width={slot}
-                    height={plotH}
-                    fill="transparent"
-                    tabIndex={0}
-                    role="img"
-                    aria-label={`${label}: ${series
-                      .map(
-                        (entry) =>
-                          `${entry.label} ${readable(entry.values[index] ?? 0, node.unit)}`,
-                      )
-                      .join(", ")}`}
-                    onPointerEnter={() => setHover(index)}
-                    onPointerLeave={() => setHover(null)}
-                    onFocus={() => setHover(index)}
-                    onBlur={() => setHover(null)}
-                    className="ru-chart-hit"
-                  />
-                ))}
+                {categories.map((label, index) => {
+                  const hitX =
+                    node.kind === "bar"
+                      ? M.left + slot * index
+                      : index === 0
+                        ? M.left
+                        : (x(index - 1) + x(index)) / 2;
+                  const hitRight =
+                    node.kind === "bar"
+                      ? M.left + slot * (index + 1)
+                      : index === categories.length - 1
+                        ? M.left + plotW
+                        : (x(index) + x(index + 1)) / 2;
+                  return (
+                    <rect
+                      key={`hit-${index}-${label}`}
+                      x={hitX}
+                      y={M.top}
+                      width={Math.max(1, hitRight - hitX)}
+                      height={plotH}
+                      fill="transparent"
+                      tabIndex={0}
+                      role="img"
+                      aria-label={`${label}: ${series
+                        .map(
+                          (entry) =>
+                            `${entry.label} ${readable(entry.values[index] ?? 0, node.unit)}`,
+                        )
+                        .join(", ")}`}
+                      onPointerEnter={() => setHover(index)}
+                      onPointerLeave={() => setHover(null)}
+                      onFocus={() => setHover(index)}
+                      onBlur={() => setHover(null)}
+                      className="ru-chart-hit"
+                    />
+                  );
+                })}
               </>
             )}
           </svg>
-          {hover !== null && node.kind !== "donut" && (
+          {safeHover !== null && node.kind !== "donut" && (
             <div
               className="ru-chart-tip"
               style={{
-                left: `${Math.min(86, Math.max(14, (x(hover) / W) * 100))}%`,
+                left: `${Math.min(86, Math.max(14, (x(safeHover) / W) * 100))}%`,
               }}
             >
-              <strong>{categories[hover]}</strong>
-              {series.map((entry) => (
-                <span key={entry.label}>
+              <strong>{categories[safeHover]}</strong>
+              {series.map((entry, s) => (
+                <span key={`${s}:${entry.label}`}>
                   <i
                     style={{
-                      background: COLORS[series.indexOf(entry) % COLORS.length],
+                      background:
+                        COLORS[(colorIndices[s] ?? s) % COLORS.length],
                     }}
                   />
                   {multi ? `${entry.label}: ` : ""}
-                  {readable(entry.values[hover] ?? 0, node.unit)}
+                  {readable(entry.values[safeHover] ?? 0, node.unit)}
                 </span>
               ))}
+            </div>
+          )}
+          {safeHover !== null && node.kind === "donut" && (
+            <div className="ru-chart-tip" style={{ left: "50%" }}>
+              <strong>{categories[safeHover]}</strong>
+              <span>
+                <i
+                  style={{
+                    background: COLORS[safeHover % COLORS.length],
+                  }}
+                />
+                {readable(series[0]?.values[safeHover] ?? 0, node.unit)}
+                {total > 0
+                  ? ` · ${Math.round(((series[0]?.values[safeHover] ?? 0) / total) * 100)}%`
+                  : ""}
+              </span>
             </div>
           )}
         </div>
         <figcaption>
           {node.kind === "donut"
             ? categories.map((label, index) => (
-                <span key={label}>
+                <span key={`${index}:${label}`}>
                   <i style={{ background: COLORS[index % COLORS.length] }} />
                   {label}
                   <strong>
@@ -442,12 +510,24 @@ export function Chart({
                 </span>
               ))
             : multi
-              ? series.map((entry, index) => (
-                  <span key={entry.label}>
-                    <i style={{ background: COLORS[index % COLORS.length] }} />
-                    {entry.label}
-                  </span>
-                ))
+              ? allSeries.map((entry, index) => {
+                  const hidden = hiddenSeries.has(index);
+                  return (
+                    <button
+                      type="button"
+                      key={`${index}:${entry.label}`}
+                      className="ru-chart-legend-btn"
+                      aria-pressed={!hidden}
+                      data-hidden={hidden || undefined}
+                      onClick={() => toggleSeries(index)}
+                    >
+                      <i
+                        style={{ background: COLORS[index % COLORS.length] }}
+                      />
+                      {entry.label}
+                    </button>
+                  );
+                })
               : null}
           {node.caption && <p className="ru-chart-caption">{node.caption}</p>}
         </figcaption>
@@ -457,17 +537,19 @@ export function Chart({
             <thead>
               <tr>
                 <th>Category</th>
-                {series.map((entry) => (
-                  <th key={entry.label}>{entry.label}</th>
+                {allSeries.map((entry, idx) => (
+                  <th key={`${idx}:${entry.label}`}>{entry.label}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {categories.map((label, index) => (
-                <tr key={label}>
+                <tr key={`${index}:${label}`}>
                   <th>{label}</th>
-                  {series.map((entry) => (
-                    <td key={entry.label}>{entry.values[index] ?? 0}</td>
+                  {allSeries.map((entry, idx) => (
+                    <td key={`${idx}:${entry.label}`}>
+                      {entry.values[index] ?? 0}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -477,7 +559,7 @@ export function Chart({
       </figure>
     </div>
   );
-}
+});
 
 function Donut({
   categories,
@@ -486,6 +568,8 @@ function Donut({
   unit,
   centerX,
   centerY,
+  hover,
+  onHover,
 }: {
   categories: string[];
   values: number[];
@@ -493,28 +577,41 @@ function Donut({
   unit?: string;
   centerX: number;
   centerY: number;
+  hover: number | null;
+  onHover: (index: number | null) => void;
 }) {
   const radius = 74;
   const circumference = 2 * Math.PI * radius;
   let offset = 0;
   const summary = total > 0 ? total : 1;
+  const positiveCount = values.filter((v) => v > 0).length;
   return (
     <g transform={`translate(${centerX} ${centerY})`}>
       <circle r={radius} fill="none" stroke="var(--ru-grid)" strokeWidth="26" />
       {values.map((value, index) => {
         const share = Math.max(0, value) / summary;
         const dash = share * circumference;
+        const gap = positiveCount <= 1 ? 0 : Math.min(2, dash * 0.25);
+        const active = hover === index;
         const element = (
           <circle
-            key={categories[index] ?? index}
+            key={`${index}:${categories[index] ?? index}`}
             r={radius}
             fill="none"
             stroke={COLORS[index % COLORS.length]}
-            strokeWidth="26"
-            strokeDasharray={`${Math.max(0, dash - 2)} ${circumference}`}
+            strokeWidth={active ? 30 : 26}
+            strokeDasharray={`${Math.max(0, dash - gap)} ${circumference}`}
             strokeDashoffset={-offset}
             transform="rotate(-90)"
             strokeLinecap="butt"
+            tabIndex={0}
+            role="img"
+            aria-label={`${categories[index] ?? index}: ${readable(value, unit)}`}
+            onPointerEnter={() => onHover(index)}
+            onPointerLeave={() => onHover(null)}
+            onFocus={() => onHover(index)}
+            onBlur={() => onHover(null)}
+            style={{ cursor: "pointer", transition: "stroke-width 100ms ease" }}
           />
         );
         offset += dash;
@@ -529,7 +626,7 @@ function Donut({
         {total.toLocaleString("en-US", { maximumFractionDigits: 1 })}
       </text>
       <text textAnchor="middle" y="20" className="ru-axis">
-        {unit ?? "total"}
+        {unit ?? t("total")}
       </text>
     </g>
   );
@@ -551,6 +648,9 @@ function Scatter({
 }) {
   const points = node.points ?? [];
   const [hover, setHover] = useState<number | null>(null);
+  if (points.length === 0) {
+    return <p className="ru-empty">{t("chartNoData")}</p>;
+  }
   const xs = points.map((point) => point.x);
   const ys = points.map((point) => point.y);
   let xLo = Math.min(...xs);
@@ -576,8 +676,8 @@ function Scatter({
   const sx = (value: number) => M.left + ((value - xLo) / (xHi - xLo)) * plotW;
   const sy = (value: number) =>
     M.top + plotH - ((value - yLo) / (yHi - yLo)) * plotH;
-  const xTicks = niceTicks(xLo, xHi);
-  const yTicks = niceTicks(yLo, yHi);
+  const xTicks = niceTicks(xLo, xHi, narrow ? 4 : 5);
+  const yTicks = niceTicks(yLo, yHi, 5);
   const label = (value: number) => formatTick(value);
   const description = `Scatter chart: ${points.length} points`;
   const active = hover === null ? null : points[hover];

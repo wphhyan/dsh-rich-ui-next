@@ -213,7 +213,7 @@ export function RichResponse({
   >(() =>
     preview
       ? getInitialState(spec, true)
-      : loadPersistedState(spec, persistenceKey),
+      : loadPersistedState(spec, persistenceKey, true),
   );
   // A streaming preview is inert, so it can always show the document's actual
   // initial state. Deriving it here, rather than only in the mount state, makes
@@ -225,19 +225,35 @@ export function RichResponse({
   const domains = React.useMemo(() => collectStateDomains(spec), [spec]);
   const [selected, setSelected] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const noticeTimer = useRef<ReturnType<typeof setTimeout>>();
   const root = useRef<HTMLElement>(null);
   const closePanel = React.useCallback(() => setSelected(null), []);
-  const update = (key: string, value: Scalar) => {
-    const next = { ...state, [key]: value };
-    setInteractiveState(next);
-    savePersistedState(spec, persistenceKey, next);
-  };
+  const flashNotice = React.useCallback((message: string) => {
+    setNotice(message);
+    clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(""), 3200);
+  }, []);
+  useEffect(() => () => clearTimeout(noticeTimer.current), []);
+  const update = React.useCallback(
+    (key: string, value: Scalar) => {
+      setInteractiveState((prev) => {
+        const next: Record<string, Scalar> = Object.assign(
+          Object.create(null),
+          prev,
+          { [key]: value },
+        );
+        savePersistedState(spec, persistenceKey, next);
+        return next;
+      });
+    },
+    [spec, persistenceKey],
+  );
   useEffect(() => {
     if (preview) return;
-    setInteractiveState(loadPersistedState(spec, persistenceKey));
+    setInteractiveState(loadPersistedState(spec, persistenceKey, true));
     setSelected(null);
   }, [spec, persistenceKey, preview]);
-  const ev = (expr: Expr) => evaluate(expr, state);
+  const ev = (expr: Expr) => evaluate(expr, state, true);
   const openEntity = React.useCallback(
     (id: string) => {
       const entity = spec.entities?.find((entry) => entry.id === id);
@@ -280,9 +296,9 @@ export function RichResponse({
         case "copy":
           try {
             await navigator.clipboard.writeText(String(ev(action.text)));
-            setNotice("Copied");
+            flashNotice("Copied");
           } catch {
-            setNotice("Copy failed");
+            flashNotice("Copy failed");
           }
           break;
         case "open-url":
@@ -294,7 +310,7 @@ export function RichResponse({
           break;
       }
     } catch (error) {
-      setNotice(
+      flashNotice(
         `Action failed: ${
           error instanceof Error ? error.message : "calculation error"
         }.`,
@@ -436,9 +452,10 @@ export function RichResponse({
             </div>
           );
         case "callout": {
-          const Icon = TONE_ICONS[n.tone ?? "info"];
+          const tone = n.tone === "danger" ? "error" : (n.tone ?? "info");
+          const Icon = TONE_ICONS[tone];
           return (
-            <aside key={key} className={`ru-callout ru-${n.tone ?? "info"}`}>
+            <aside key={key} className={`ru-callout ru-${tone}`}>
               <Icon size={18} aria-hidden="true" />
               <div>
                 {n.title && (

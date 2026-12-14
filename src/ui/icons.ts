@@ -157,7 +157,7 @@ import {
  * bundle for icons that never appear in a rich answer; this map covers the
  * vocabulary models actually use and stays tree-shakeable.
  */
-const icons: Record<string, LucideIcon> = {
+const icons: Record<string, LucideIcon> = Object.assign(Object.create(null), {
   activity: Activity,
   "alarm-clock": AlarmClock,
   "alert-circle": AlertCircle,
@@ -316,7 +316,7 @@ const icons: Record<string, LucideIcon> = {
   wrench: Wrench,
   x: X,
   zap: Zap,
-};
+});
 
 /** Accepts Lucide's PascalCase, kebab-case or a plain lowercase word. */
 export function resolveIcon(name: string): LucideIcon | undefined {
@@ -324,5 +324,10 @@ export function resolveIcon(name: string): LucideIcon | undefined {
     .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
     .replace(/[\s_]+/g, "-")
     .toLowerCase();
-  return icons[kebab] ?? icons[name.toLowerCase()];
+  return (
+    (Object.hasOwn(icons, kebab) ? icons[kebab] : undefined) ??
+    (Object.hasOwn(icons, name.toLowerCase())
+      ? icons[name.toLowerCase()]
+      : undefined)
+  );
 }

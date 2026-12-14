@@ -1,12 +1,80 @@
-import { defineConfig, type Plugin } from "vite";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { defineConfig, type Plugin } from "vite";
 
-const id = "dsh-rich-ui-next";
+const pkg = JSON.parse(
+  readFileSync(resolve("package.json"), "utf8"),
+) as { name: string };
+const id = pkg.name;
 
-/** DSH fetches one JS artifact, not a Vite HTML entry or CSS manifest. */
-function inlineClientCss(): Plugin {
+/**
+ * Rewrite `import { Foo, Bar } from "lucide-react"` to direct icon subpath
+ * imports during bundling so Rollup skips parsing the 1,557-export barrel.
+ */
+function lucideSubpathImports(): Plugin {
+  const iconsDir = resolve("node_modules/lucide-react/dist/esm/icons");
+  const toKebab = (name: string) =>
+    name
+      .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+      .replace(/([A-Za-z])(\d)/g, "$1-$2")
+      .toLowerCase();
   return {
-    name: "rich-ui-inline-plugin-css",
+    name: "dsh-rich-ui-lucide-subpaths",
+    enforce: "pre",
+    transform(code, fileId) {
+      if (fileId.includes("node_modules") || !code.includes("lucide-react"))
+        return null;
+      const rewritten = code.replace(
+        /import\s*\{([^}]*)\}\s*from\s*["']lucide-react["'];?/g,
+        (full, specifiers: string) => {
+          const lines: string[] = [];
+          const keepRuntime: string[] = [];
+          const keepType: string[] = [];
+          for (const rawPart of specifiers.split(",")) {
+            const part = rawPart.trim();
+            if (!part) continue;
+            if (part.startsWith("type ")) {
+              keepType.push(part.slice(5).trim());
+              continue;
+            }
+            const [orig, alias] = part.split(/\s+as\s+/).map((s) => s.trim());
+            const local = alias ?? orig!;
+            const file = `${toKebab(orig!)}.js`;
+            if (existsSync(resolve(iconsDir, file))) {
+              lines.push(
+                `import ${local} from "lucide-react/dist/esm/icons/${file}";`,
+              );
+            } else {
+              keepRuntime.push(part);
+            }
+          }
+          if (lines.length === 0) return full;
+          if (keepType.length > 0)
+            lines.push(
+              `import type { ${keepType.join(", ")} } from "lucide-react";`,
+            );
+          if (keepRuntime.length > 0)
+            lines.push(
+              `import { ${keepRuntime.join(", ")} } from "lucide-react";`,
+            );
+          return lines.join("\n");
+        },
+      );
+      return rewritten === code ? null : { code: rewritten, map: null };
+    },
+  };
+}
+
+/**
+ * Wrap the post-minified browser artifact inside DSH's Lazy-CJS loader so:
+ * 1. Zero top-level vars leak into combo scripts (`/plugins/??a.js,b.js`).
+ * 2. CSS is injected inside `factory` at materialization (not at script load).
+ * 3. Style tags carry `data-plugin="<id>"` so DSH HMR / unload cleanly removes
+ *    and replaces stale styles on reload.
+ */
+function dshClientArtifact(): Plugin {
+  return {
+    name: "dsh-rich-ui-client-artifact",
     enforce: "post",
     generateBundle(_options, bundle) {
       const css: string[] = [];
@@ -19,11 +87,18 @@ function inlineClientCss(): Plugin {
       const entry = Object.values(bundle).find(
         (output) => output.type === "chunk" && output.isEntry,
       );
-      if (entry?.type === "chunk" && css.length) {
-        // IIFE keeps the style bootstrap out of the global module namespace.
-        const injection = `if(!document.querySelector('style[data-rich-ui-style]')){const s=document.createElement('style');s.dataset.richUiStyle='';s.textContent=${JSON.stringify(css.join("\n"))};document.head.append(s);}`;
-        entry.code = `(()=>{${injection}})();\n` + entry.code;
-      }
+      if (entry?.type !== "chunk") return;
+      const cssText = css.join("\n");
+      const styleBootstrap = cssText
+        ? `if(typeof document!=="undefined"&&document.head){var __old=document.querySelector('style[data-plugin='+${JSON.stringify(JSON.stringify(id))}+']');if(__old&&__old.remove)__old.remove();var __s=document.createElement("style");__s.setAttribute("data-plugin",${JSON.stringify(id)});__s.textContent=${JSON.stringify(cssText)};document.head.append(__s);}\n`
+        : "";
+      entry.code =
+        `window.__ModuleLoader__.load({id:${JSON.stringify(id)},factory:(require)=>{\n` +
+        `"use strict";\n` +
+        `var module={exports:{}};var exports=module.exports;\n` +
+        styleBootstrap +
+        entry.code +
+        `\nreturn module.exports;\n}});\n`;
     },
   };
 }
@@ -31,8 +106,12 @@ function inlineClientCss(): Plugin {
 export default defineConfig(({ mode }) => {
   const node = mode === "host-node";
   return {
-    plugins: node ? [] : [inlineClientCss()],
+    plugins: node ? [] : [lucideSubpathImports(), dshClientArtifact()],
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    esbuild: {
+      // Strip 155+ per-icon license banners (~26.7 KB); LICENSE is shipped in package.
+      legalComments: "none",
+    },
     build: {
       outDir: "lib/host",
       emptyOutDir: false,
@@ -43,20 +122,18 @@ export default defineConfig(({ mode }) => {
         fileName: () => (node ? "index.js" : "client.js"),
       },
       rollupOptions: {
-        external: (id) =>
-          (node && id.startsWith("node:")) ||
+        external: (specifier) =>
+          (node && specifier.startsWith("node:")) ||
           [
             "react",
             "react/jsx-runtime",
             "react-dom",
             "react-dom/client",
-          ].includes(id),
+          ].includes(specifier),
         output: node
           ? {}
           : {
               inlineDynamicImports: true,
-              banner: `window.__ModuleLoader__.load({id:${JSON.stringify(id)},factory:(require)=>{\nvar module = { exports: {} }; var exports = module.exports;`,
-              footer: "\nreturn module.exports;}});",
             },
       },
     },

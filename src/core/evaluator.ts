@@ -1,5 +1,8 @@
 import {
   assertSafeKey,
+  cloneAndValidateExpr,
+  isCalendarDate,
+  isTrustedExpr,
   LIMITS,
   parseRichSpec,
   RichValidationError,
@@ -24,18 +27,54 @@ function numeric(value: Scalar): number {
     Math.abs(value) > 1e12
   )
     return fail("Expected bounded finite number");
-  return value;
+  return value === 0 ? 0 : value;
 }
 function bounded(value: Scalar): Scalar {
-  if (
-    typeof value === "number" &&
-    (!Number.isFinite(value) || Math.abs(value) > 1e12)
-  )
-    return fail("Numeric result out of bounds");
+  if (typeof value === "number") {
+    if (!Number.isFinite(value) || Math.abs(value) > 1e12)
+      return fail("Numeric result out of bounds");
+    return value === 0 ? 0 : value;
+  }
   if (typeof value === "string" && value.length > LIMITS.string)
     return fail("String result too long");
   return value;
 }
+function roundDecimal(value: number, digits: number): number {
+  if (digits === 0) return Math.round(value);
+  if (Number.isInteger(value) || Math.abs(value) >= 1e15) return value;
+  const shifted = Number(`${value}e${digits}`);
+  if (Number.isFinite(shifted)) {
+    const out = Number(`${Math.round(shifted)}e-${digits}`);
+    if (Number.isFinite(out)) return out === 0 ? 0 : out;
+  }
+  const factor = 10 ** digits;
+  const out = Math.round(value * factor) / factor;
+  return out === 0 ? 0 : out;
+}
+function compareOrdered(
+  left: Scalar,
+  right: Scalar,
+  op: "gt" | "gte" | "lt" | "lte",
+): boolean {
+  if (
+    typeof left === "string" &&
+    typeof right === "string" &&
+    isCalendarDate(left) &&
+    isCalendarDate(right)
+  ) {
+    if (op === "gt") return left > right;
+    if (op === "gte") return left >= right;
+    if (op === "lt") return left < right;
+    return left <= right;
+  }
+  const l = numeric(left);
+  const r = numeric(right);
+  if (op === "gt") return l > r;
+  if (op === "gte") return l >= r;
+  if (op === "lt") return l < r;
+  return l <= r;
+}
+
 /** Pure bounded evaluator. State lookups are own data properties, never prototype/property paths.
  * Missing state is null; arithmetic is strictly numeric, equality is strict, booleans use JS truthiness.
  * format uses positional {0}, {1}, … placeholders; it never interprets property paths or code.
@@ -43,35 +82,49 @@ function bounded(value: Scalar): Scalar {
 export function evaluate(
   expr: Expr,
   state: Readonly<Record<string, Scalar>> = Object.create(null),
+  parsed = false,
 ): Scalar {
-  // Reuse the complete JSON trust boundary even when called outside a parsed document.
+  // Zero-allocation fast path for scalar literals.
+  if (expr === null || typeof expr === "boolean") return expr;
+  if (typeof expr === "number" || typeof expr === "string")
+    return bounded(expr);
+
+  // Trusted expressions (validated & frozen by parseRichSpec) skip re-cloning completely.
   let safe: Expr;
-  try {
-    safe = (
-      parseRichSpec({ version: 1, nodes: [{ type: "computed", expr }] })
-        .nodes[0] as { expr: Expr }
-    ).expr;
-  } catch (error) {
-    throw new EvaluationError(
-      error instanceof Error ? error.message : "Invalid expression",
-    );
+  if (parsed || isTrustedExpr(expr)) {
+    safe = expr;
+  } else {
+    try {
+      safe = cloneAndValidateExpr(expr);
+    } catch (error) {
+      throw new EvaluationError(
+        error instanceof Error ? error.message : "Invalid expression",
+      );
+    }
   }
+
   let steps = 0;
   function run(value: Expr): Scalar {
     if (++steps > LIMITS.evaluationSteps)
       return fail("Evaluation budget exceeded");
-    if (value === null || typeof value !== "object") return bounded(value);
+    if (value === null || typeof value === "boolean") return value;
+    if (typeof value !== "object") return bounded(value);
     if ("state" in value) {
       const d = Object.getOwnPropertyDescriptor(state, value.state);
       if (!d) return null;
       if (!("value" in d)) return fail("State accessors forbidden");
       const x: unknown = d.value;
-      if (x !== null && !["number", "string", "boolean"].includes(typeof x))
+      if (
+        x !== null &&
+        typeof x !== "number" &&
+        typeof x !== "string" &&
+        typeof x !== "boolean"
+      )
         return fail("State must contain scalars");
       return bounded(x as Scalar);
     }
     const args = value.args;
-    // Boolean operations short-circuit, but the entire expression was validated above.
+    // Short-circuiting operations; all branches were validated structurally above.
     if (value.op === "and") {
       for (const a of args) if (!run(a)) return false;
       return true;
@@ -80,6 +133,17 @@ export function evaluate(
       for (const a of args) if (run(a)) return true;
       return false;
     }
+    if (value.op === "if") {
+      return run(args[0]!) ? run(args[1]!) : run(args[2]!);
+    }
+    if (value.op === "coalesce") {
+      for (const a of args) {
+        const res = run(a);
+        if (res !== null && res !== "") return res;
+      }
+      return null;
+    }
+
     const a = args.map(run);
     const n = (i: number) => numeric(a[i]!);
     let out: Scalar;
@@ -102,7 +166,7 @@ export function evaluate(
         out = n(0) % n(1);
         break;
       case "pow":
-        if (Math.abs(n(1)) > 100) return fail("Exponent out of bounds");
+        if (Math.abs(n(1)) > 1000) return fail("Exponent out of bounds");
         out = Math.pow(n(0), n(1));
         break;
       case "min":
@@ -111,6 +175,14 @@ export function evaluate(
       case "max":
         out = Math.max(...a.map(numeric));
         break;
+      case "clamp": {
+        const val = n(0);
+        const lo = n(1);
+        const hi = n(2);
+        if (lo > hi) return fail("Invalid clamp bounds");
+        out = Math.min(hi, Math.max(lo, val));
+        break;
+      }
       case "abs":
         out = Math.abs(n(0));
         break;
@@ -124,8 +196,14 @@ export function evaluate(
         const digits = a.length === 2 ? n(1) : 0;
         if (!Number.isInteger(digits) || digits < 0 || digits > 12)
           return fail("Invalid rounding precision");
-        const factor = 10 ** digits;
-        out = Math.round(n(0) * factor) / factor;
+        out = roundDecimal(n(0), digits);
+        break;
+      }
+      case "fixed": {
+        const digits = a.length === 2 ? n(1) : 2;
+        if (!Number.isInteger(digits) || digits < 0 || digits > 12)
+          return fail("Invalid fixed precision");
+        out = roundDecimal(n(0), digits).toFixed(digits);
         break;
       }
       case "eq":
@@ -135,16 +213,10 @@ export function evaluate(
         out = a[0] !== a[1];
         break;
       case "gt":
-        out = n(0) > n(1);
-        break;
       case "gte":
-        out = n(0) >= n(1);
-        break;
       case "lt":
-        out = n(0) < n(1);
-        break;
       case "lte":
-        out = n(0) <= n(1);
+        out = compareOrdered(a[0]!, a[1]!, value.op);
         break;
       case "not":
         out = !a[0];
@@ -161,12 +233,12 @@ export function evaluate(
       case "format": {
         if (typeof a[0] !== "string")
           return fail("Format template must be string");
-        let length = 0;
-        out = a[0].replace(/\{(\d{1,3})\}/g, (_match, index: string) => {
+        let length = a[0].length;
+        out = a[0].replace(/\{(\d{1,3})\}/g, (match, index: string) => {
           const position = Number(index) + 1;
           const replacement =
             position < a.length ? String(a[position] ?? "") : "";
-          length += replacement.length;
+          length += replacement.length - match.length;
           if (length > LIMITS.string) return fail("Format result too long");
           return replacement;
         });

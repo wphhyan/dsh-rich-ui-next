@@ -2,13 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search } from "lucide-react";
 import type { Scalar, TableColumn, TableNode, Tone } from "../../core/schema";
 import { evaluate } from "../../core/evaluator";
+import { localeTag, t } from "../i18n";
 import { formatNumber } from "./Metrics";
 
 type CellTone = Exclude<Tone, "default">;
 type Cell = { value: Scalar; text: string; tone?: CellTone };
+type IndexedRow = { id: number; cells: Cell[] };
 
 function percentOf(column: TableColumn, value: Scalar): number {
-  const max = column.max ?? 100;
+  const max = column.max && column.max > 0 ? column.max : 100;
   const numeric = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(numeric)) return 0;
   return Math.round((Math.min(max, Math.max(0, numeric)) / max) * 100);
@@ -26,7 +28,7 @@ function display(column: TableColumn, value: Scalar): Cell {
   return { value, text, tone: column.tones?.[String(value)] };
 }
 
-function compare(left: Scalar, right: Scalar): number {
+function compare(left: Scalar, right: Scalar, loc: string): number {
   const emptyLeft = left === null || left === "";
   const emptyRight = right === null || right === "";
   if (emptyLeft && emptyRight) return 0;
@@ -36,7 +38,7 @@ function compare(left: Scalar, right: Scalar): number {
     return left - right;
   if (typeof left === "boolean" || typeof right === "boolean")
     return Number(left) - Number(right);
-  return String(left).localeCompare(String(right), "en", { numeric: true });
+  return String(left).localeCompare(String(right), loc, { numeric: true });
 }
 
 /** Horizontal scroll frame. The hint is a visual affordance only: it appears
@@ -88,14 +90,14 @@ function TableFrame({
       </div>
       {more && (
         <span className="ru-table-more" aria-hidden="true">
-          Scroll →
+          {t("scrollRight")}
         </span>
       )}
     </div>
   );
 }
 
-export function SortableTable({
+export const SortableTable = React.memo(function SortableTable({
   node,
   state,
 }: {
@@ -104,27 +106,29 @@ export function SortableTable({
 }) {
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const [query, setQuery] = useState("");
-  const rows = useMemo<Cell[][]>(
+  const loc = localeTag();
+  const rows = useMemo<IndexedRow[]>(
     () =>
-      node.rows.map((row) =>
-        node.columns.map((column) => {
+      node.rows.map((row, id) => ({
+        id,
+        cells: node.columns.map((column) => {
           const expr = row[column.key];
           if (expr === undefined) return { value: null, text: "—" };
           try {
-            return display(column, evaluate(expr, state));
+            return display(column, evaluate(expr, state, true));
           } catch {
             return { value: null, text: "—" };
           }
         }),
-      ),
+      })),
     [node, state],
   );
   const visible = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase("en");
+    const needle = query.trim().toLocaleLowerCase(loc);
     const filtered = needle
       ? rows.filter((row) =>
-          row.some((cell) =>
-            cell.text.toLocaleLowerCase("en").includes(needle),
+          row.cells.some((cell) =>
+            cell.text.toLocaleLowerCase(loc).includes(needle),
           ),
         )
       : rows;
@@ -133,21 +137,26 @@ export function SortableTable({
     if (index < 0) return filtered;
     return [...filtered].sort(
       (left, right) =>
-        compare(left[index]!.value, right[index]!.value) * sort.dir,
+        compare(left.cells[index]!.value, right.cells[index]!.value, loc) *
+        sort.dir,
     );
-  }, [rows, sort, query, node.columns]);
-  const numeric = node.columns.map((column, index) =>
-    column.format === "number"
-      ? true
-      : rows.every(
-          (row) =>
-            row[index] === undefined ||
-            row[index]!.value === null ||
-            typeof row[index]!.value === "number",
-        ),
+  }, [rows, sort, query, node.columns, loc]);
+  const numeric = useMemo(
+    () =>
+      node.columns.map((column, index) =>
+        column.format === "number"
+          ? true
+          : rows.every(
+              (row) =>
+                row.cells[index] === undefined ||
+                row.cells[index]!.value === null ||
+                typeof row.cells[index]!.value === "number",
+            ),
+      ),
+    [node.columns, rows],
   );
   if (rows.length === 0)
-    return <p className="ru-empty">{node.empty ?? "No data"}</p>;
+    return <p className="ru-empty">{node.empty ?? t("noData")}</p>;
   const table = (
     <TableFrame label={node.caption ?? "Table"}>
       <table>
@@ -213,10 +222,10 @@ export function SortableTable({
           </tr>
         </thead>
         <tbody>
-          {visible.map((row, index) => (
-            <tr key={index}>
+          {visible.map((row) => (
+            <tr key={row.id}>
               {node.columns.map((column, cell) => {
-                const value = row[cell]!;
+                const value = row.cells[cell]!;
                 const align =
                   column.align ??
                   (column.format === "status" || column.format === "progress"
@@ -274,7 +283,7 @@ export function SortableTable({
                 className="ru-table-none"
                 role="status"
               >
-                Nothing found
+                {t("nothingFound")}
               </td>
             </tr>
           )}
@@ -292,17 +301,17 @@ export function SortableTable({
             type="search"
             value={query}
             aria-label="Filter the table"
-            placeholder={node.filterPlaceholder ?? "Filter…"}
+            placeholder={node.filterPlaceholder ?? t("filterPlaceholder")}
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
         {query.trim() !== "" && (
           <span className="ru-table-count" role="status">
-            {visible.length} of {rows.length}
+            {t("rowCount", { visible: visible.length, total: rows.length })}
           </span>
         )}
       </div>
       {table}
     </div>
   );
-}
+});

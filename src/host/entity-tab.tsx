@@ -8,22 +8,54 @@ export const ENTITY_TAB_ID = "dsh-rich-ui-next/entity";
 /** Last opened entity, used only when the host restores the tab without its
  * navigation params after a reload. It is a display fallback, not a source of
  * truth: the next click from a response replaces it. */
-const ENTITY_FALLBACK_KEY = "dsh-rich-ui:entity-tab:v1";
+const ENTITY_FALLBACK_PREFIX = "dsh-rich-ui:entity-tab:v1";
 const ENTITY_FALLBACK_LIMIT = 200_000;
 
-function rememberEntity(entity: Entity, entities: Entity[]): void {
+export type Disposable =
+  | (() => void)
+  | { dispose?: () => void }
+  | undefined
+  | void;
+
+export function releaseHandle(handle: Disposable, label?: string): void {
+  try {
+    if (typeof handle === "function") handle();
+    else if (handle && typeof handle.dispose === "function") handle.dispose();
+  } catch (error) {
+    if (label) console.warn(`[rich-ui] ${label} failed`, error);
+  }
+}
+
+function fallbackKey(sessionId?: string): string {
+  return sessionId
+    ? `${ENTITY_FALLBACK_PREFIX}:${sessionId}`
+    : ENTITY_FALLBACK_PREFIX;
+}
+
+function rememberEntity(
+  entity: Entity,
+  entities: Entity[],
+  sessionId?: string,
+): void {
   try {
     const value = JSON.stringify({ entity, entities });
-    if (value.length <= ENTITY_FALLBACK_LIMIT)
-      sessionStorage.setItem(ENTITY_FALLBACK_KEY, value);
+    if (value.length <= ENTITY_FALLBACK_LIMIT) {
+      sessionStorage.setItem(fallbackKey(sessionId), value);
+      if (sessionId) {
+        // Also keep unscoped fallback for hosts that restore without sessionId.
+        sessionStorage.setItem(ENTITY_FALLBACK_PREFIX, value);
+      }
+    }
   } catch {
     /* Session storage is optional. */
   }
 }
 
-function recallEntity(): TabParams | undefined {
+function recallEntity(sessionId?: string): TabParams | undefined {
   try {
-    const raw = sessionStorage.getItem(ENTITY_FALLBACK_KEY);
+    const raw =
+      (sessionId ? sessionStorage.getItem(fallbackKey(sessionId)) : null) ??
+      sessionStorage.getItem(ENTITY_FALLBACK_PREFIX);
     if (!raw || raw.length > ENTITY_FALLBACK_LIMIT) return undefined;
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== "object" || Array.isArray(value))
@@ -50,6 +82,7 @@ interface TabInfo {
   tab: { navigation: { params?: TabParams } };
 }
 interface TabProps {
+  sessionId?: string;
   useTabInfo?: () => TabInfo;
 }
 
@@ -57,10 +90,10 @@ interface TabProps {
 export interface SidebarHost {
   inject?(
     names: string[],
-    callback: (injected: { get(name: string): unknown }) => void,
-  ): (() => void) | void;
+    callback: (injected: { get(name: string): unknown }) => Disposable,
+  ): Disposable;
   slots?: {
-    inject(name: string, callback: () => () => void): () => void;
+    inject(name: string, callback: () => () => void): Disposable;
     register(
       options: {
         name: string;
@@ -68,7 +101,7 @@ export interface SidebarHost {
         inject: (sessionId: string) => object;
       },
       component: React.ComponentType<Record<string, unknown>>,
-    ): () => void;
+    ): Disposable;
   };
   sidebarRight?: {
     openTab(kind: string, options?: { params?: unknown }): void;
@@ -85,6 +118,7 @@ export function openEntityInSidebar(
   entity: Entity,
   entities: Entity[],
   isReady?: () => boolean,
+  sessionId?: string,
 ): boolean {
   const sidebar = ctx.sidebarRight;
   if (!sidebar?.openTab) return false;
@@ -93,7 +127,7 @@ export function openEntityInSidebar(
   if (isReady && !isReady()) return false;
   try {
     sidebar.openTab(ENTITY_TAB_KIND, { params: { entity, entities } });
-    rememberEntity(entity, entities);
+    rememberEntity(entity, entities, sessionId);
     return true;
   } catch {
     // No mounted session or a host-side refusal: keep the in-page drawer.
@@ -107,10 +141,10 @@ function paramsOf(info: TabInfo | undefined): TabParams | undefined {
 
 /** Body for a right-sidebar tab; the host delivers the live tab through `useTabInfo`. */
 export function makeEntityTabBody(
-  open: (entity: Entity, entities: Entity[]) => boolean,
+  open: (entity: Entity, entities: Entity[], sessionId?: string) => boolean,
 ) {
-  return function EntityTabBody({ useTabInfo }: TabProps) {
-    const params = paramsOf(useTabInfo?.()) ?? recallEntity();
+  return function EntityTabBody({ sessionId, useTabInfo }: TabProps) {
+    const params = paramsOf(useTabInfo?.()) ?? recallEntity(sessionId);
     const entity = params?.entity;
     const entities = params?.entities ?? (entity ? [entity] : []);
     if (!entity || typeof entity.id !== "string" || !entity.title)
@@ -127,7 +161,10 @@ export function makeEntityTabBody(
             entities={entities}
             onSelect={(id) => {
               const next = entities.find((entry) => entry.id === id);
-              if (next) open(next, entities);
+              if (next) {
+                if (sessionId !== undefined) open(next, entities, sessionId);
+                else open(next, entities);
+              }
             }}
           />
         </section>
@@ -154,12 +191,6 @@ export interface EntityTabHandle {
  * Register the tab type, its body and its chip title. The service appears after
  * this plugin's apply, so registration waits for it, exactly like the shipped
  * right-sidebar integrations.
- *
- * The body and title slots are registered once. The tab type may be
- * re-injected while the plugin runs; disposing the slots inside that callback
- * leaves the pane without a body for an already-open tab, which is exactly the
- * empty-panel failure. `ready()` describes the real registration state rather
- * than assuming that a successful `openTab` call means a rendered body.
  */
 export function installEntityTab(
   ctx: SidebarHost,
@@ -173,19 +204,13 @@ export function installEntityTab(
   let typeReady = false;
   let disposed = false;
   const ready = () => !disposed && bodyReady && titleReady && typeReady;
-  const safeRelease = (release: (() => void) | undefined) => {
-    try {
-      release?.();
-    } catch (error) {
-      console.warn("[rich-ui] right sidebar release failed", error);
-    }
-  };
-  const body = makeEntityTabBody((entity, entities) =>
+  const body = makeEntityTabBody((entity, entities, sessionId) =>
     openEntityInSidebar(
       { sidebarRight: getSidebar?.() },
       entity,
       entities,
       ready,
+      sessionId,
     ),
   );
   const title = makeEntityTabTitle();
@@ -208,7 +233,7 @@ export function installEntityTab(
         mark(true);
         return () => {
           mark(false);
-          safeRelease(release);
+          releaseHandle(release, "right sidebar release");
         };
       } catch (error) {
         console.warn(`[rich-ui] ${name} unavailable`, error);
@@ -219,7 +244,7 @@ export function installEntityTab(
   // Registration is transactional enough to survive a partially available
   // host: either both slots are installed or the first one is released before
   // the plugin reports that the native tab is unavailable.
-  const slotDisposers: Array<() => void> = [];
+  const slotDisposers: Disposable[] = [];
   try {
     slotDisposers.push(
       registerSlot("sidebar.right.pane.tab", body, (value) => {
@@ -233,19 +258,20 @@ export function installEntityTab(
     );
   } catch (error) {
     console.warn("[rich-ui] right sidebar slots unavailable", error);
-    for (const release of slotDisposers) safeRelease(release);
+    for (const release of slotDisposers)
+      releaseHandle(release, "right sidebar release");
     return { dispose() {}, ready: () => false };
   }
 
-  let typeDispose: (() => void) | undefined;
-  let seat: (() => void) | void;
+  let typeDispose: Disposable;
+  let seat: Disposable;
   try {
     seat = ctx.inject(["sidebarRightTabs"], (injected) => {
       if (disposed) return;
-      safeRelease(typeDispose);
+      releaseHandle(typeDispose, "entity tab type release");
       typeDispose = undefined;
       typeReady = false;
-      let tabs: { register?: (definition: object) => () => void } | undefined;
+      let tabs: { register?: (definition: object) => Disposable } | undefined;
       try {
         tabs = injected.get("sidebarRightTabs") as typeof tabs;
       } catch (error) {
@@ -253,7 +279,7 @@ export function installEntityTab(
         return;
       }
       if (!tabs?.register) return;
-      let release: (() => void) | undefined;
+      let release: Disposable;
       try {
         release = tabs.register({
           id: ENTITY_TAB_ID,
@@ -266,14 +292,17 @@ export function installEntityTab(
         console.warn("[rich-ui] entity tab type unavailable", error);
         return;
       }
-      typeDispose = () => {
+      const cleanup = () => {
         typeReady = false;
-        safeRelease(release);
+        releaseHandle(release, "entity tab type release");
       };
+      typeDispose = cleanup;
+      return cleanup;
     });
   } catch (error) {
     console.warn("[rich-ui] entity tab registration failed", error);
-    for (const release of slotDisposers) safeRelease(release);
+    for (const release of slotDisposers)
+      releaseHandle(release, "right sidebar release");
     return { dispose() {}, ready: () => false };
   }
 
@@ -281,10 +310,11 @@ export function installEntityTab(
     dispose() {
       if (disposed) return;
       disposed = true;
-      safeRelease(seat ?? undefined);
-      safeRelease(typeDispose);
+      releaseHandle(seat, "entity tab seat release");
+      releaseHandle(typeDispose, "entity tab type release");
       typeDispose = undefined;
-      for (const release of slotDisposers) safeRelease(release);
+      for (const release of slotDisposers)
+        releaseHandle(release, "right sidebar release");
     },
     ready,
   };

@@ -53,20 +53,35 @@ function useViewportPlacement(
       );
       element.style.transform = `${preferAbove ? "translateX(-50%) " : ""}translate(${x - sized.left}px, ${y - sized.top}px)`;
     };
+    let raf = 0;
+    const schedule = () => {
+      if (raf) return;
+      if (typeof requestAnimationFrame === "function") {
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          place();
+        });
+      } else {
+        place();
+      }
+    };
     place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    viewport?.addEventListener("resize", place);
-    viewport?.addEventListener("scroll", place);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, { capture: true, passive: true });
+    viewport?.addEventListener("resize", schedule);
+    viewport?.addEventListener("scroll", schedule);
     const observer =
-      typeof ResizeObserver === "function" ? new ResizeObserver(place) : null;
-    observer?.observe(element);
+      typeof ResizeObserver === "function"
+        ? new ResizeObserver(schedule)
+        : null;
     observer?.observe(target);
     return () => {
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-      viewport?.removeEventListener("resize", place);
-      viewport?.removeEventListener("scroll", place);
+      if (raf && typeof cancelAnimationFrame === "function")
+        cancelAnimationFrame(raf);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule, true);
+      viewport?.removeEventListener("resize", schedule);
+      viewport?.removeEventListener("scroll", schedule);
       observer?.disconnect();
     };
   }, [open, anchor, panel, preferAbove]);

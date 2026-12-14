@@ -5,9 +5,11 @@ import { Diagnostic } from "../ui/Diagnostic";
 import {
   installEntityTab,
   openEntityInSidebar,
+  releaseHandle,
+  type Disposable,
   type EntityTabHandle,
 } from "./entity-tab";
-import { parseStreamingSpec } from "./partial.ts";
+import { hasStreamingRichHeader, parseStreamingSpec } from "./partial.ts";
 import { parseRichSpec, type RichSpec } from "../core/schema";
 
 export const name = "dsh-rich-ui-next";
@@ -26,11 +28,11 @@ export interface ClientContext {
   sidebarRight?: {
     openTab(kind: string, options?: { params?: unknown }): void;
   };
-  /** Dynamic service lookup, used to wait for the optional right column. */
+  /** Dynamic service lookup (in Cordis returns a Fiber with `.dispose()`). */
   inject?(
     names: string[],
-    callback: (injected: { get(name: string): unknown }) => void,
-  ): (() => void) | void;
+    callback: (injected: { get(name: string): unknown }) => Disposable,
+  ): Disposable;
 }
 export type ActionHandler = (
   action: string,
@@ -98,6 +100,8 @@ interface Mount {
   sessionId?: string;
   /** Row anchor plus ordinal; a recycled DOM fence belongs to a new response. */
   owner?: string;
+  /** Lightweight signature of the rendered streaming prefix to skip redundant renders. */
+  streamingSignature?: string;
   failed?: boolean;
 }
 
@@ -159,6 +163,34 @@ export function fencePersistenceKey(
   ]);
 }
 
+function bannerLanguageLabel(source: HTMLElement, body: HTMLElement): string {
+  const banner = source.querySelector("[data-code-block-banner]");
+  if (banner) {
+    for (const el of banner.querySelectorAll("*")) {
+      if (
+        el.children.length === 0 &&
+        !el.closest("button, [role='button'], svg")
+      ) {
+        const text = el.textContent?.trim() ?? "";
+        if (text.length > 0) return text;
+      }
+    }
+    return "";
+  }
+  // Without a banner, inspect only direct non-body children (never walk syntax spans inside body).
+  for (const child of source.children) {
+    if (
+      child === body ||
+      child.contains(body) ||
+      child.matches("button, [role='button']")
+    )
+      continue;
+    const text = child.textContent?.trim() ?? "";
+    if (text.length > 0) return text;
+  }
+  return "";
+}
+
 /**
  * The harness replaces an unrecognized fence language with its localized
  * "Code block" heading, so the literal `rich-ui` label is not visible for a
@@ -166,41 +198,35 @@ export function fencePersistenceKey(
  * strict payload signature:
  *   - explicit single-token language other than `rich-ui` => never claim it;
  *   - explicit `rich-ui` => claim it;
- *   - generic/absent label => claim only a payload that starts like a spec
- *     document, which the strict parser still has to accept.
- * Ordinary JSON code blocks keep rendering as code.
+ *   - generic/absent label => claim only a payload matching a rich-ui v1 spec
+ *     (never plain JSON objects like `{"version": 1, "name": "pkg"}`).
  */
 export function isRichFence(
   source: HTMLElement,
   body: HTMLElement,
   raw: string,
+  streaming = false,
 ): boolean {
-  const banner = source.querySelector("[data-code-block-banner]");
-  const label =
-    [...(banner ?? source).querySelectorAll("*")]
-      .filter((element) => !body.contains(element))
-      .filter((element) => element.children.length === 0)
-      .map((element) => element.textContent?.trim() ?? "")
-      .find((text) => text.length > 0) ?? "";
+  const label = bannerLanguageLabel(source, body);
   const token = label.toLowerCase();
   if (/^[a-z0-9+#._-]{1,24}$/.test(token)) return token === "rich-ui";
-  // The host replaces an unknown fence language with a generic localized
-  // label, so the payload has to identify itself. Key order is irrelevant;
-  // ordinary JSON code blocks still stay code because they fail this check.
   const payload = raw.trimStart();
-  if (/^\{\s*"version"\s*:\s*1\s*,/.test(payload)) return true;
+  if (!payload.startsWith("{") || payload.length > maxSourceLength)
+    return false;
+  if (streaming) {
+    if (/^\{\s*"version"\s*:\s*1\s*,/.test(payload)) return true;
+    return hasStreamingRichHeader(payload);
+  }
   return looksLikeSpec(payload);
 }
 
 const SPEC_LOOKUP = new Map<string, boolean>();
 /** Bounded cache: the scanner sees the same fence on every mutation. */
 function looksLikeSpec(raw: string): boolean {
-  // A partial streaming document is not valid JSON; skip the parse until the
-  // closing brace appears so a long stream does not re-parse on every token.
   if (
     !raw.startsWith("{") ||
     !raw.trimEnd().endsWith("}") ||
-    raw.length > 256_000
+    raw.length > maxSourceLength
   )
     return false;
   const cached = SPEC_LOOKUP.get(raw);
@@ -208,11 +234,10 @@ function looksLikeSpec(raw: string): boolean {
   let result = false;
   try {
     const value: unknown = JSON.parse(raw);
-    result =
-      Boolean(value) &&
-      typeof value === "object" &&
-      (value as { version?: unknown }).version === 1 &&
-      Array.isArray((value as { nodes?: unknown }).nodes);
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const obj = value as { version?: unknown; nodes?: unknown };
+      result = obj.version === 1 && Array.isArray(obj.nodes);
+    }
   } catch {
     result = false;
   }
@@ -222,6 +247,15 @@ function looksLikeSpec(raw: string): boolean {
   }
   SPEC_LOOKUP.set(raw, result);
   return result;
+}
+
+function streamingSignature(spec: RichSpec): string {
+  return JSON.stringify([
+    spec.title ?? "",
+    spec.entities?.length ?? 0,
+    spec.nodes.length,
+    spec.nodes,
+  ]);
 }
 
 /** Captures the session when the fence mounts, never at the later click. */
@@ -262,6 +296,10 @@ export function installDomRenderer(
   entityTabReady?: () => boolean,
 ): () => void {
   const mounts = new Map<HTMLElement, Mount>();
+  const fenceCache = new WeakMap<
+    HTMLElement,
+    { raw: string; streaming: boolean; isRich: boolean }
+  >();
   let disposed = false;
   let scheduled = false;
   const remove = (source: HTMLElement, mount: Mount) => {
@@ -286,6 +324,8 @@ export function installDomRenderer(
     )) {
       if (body.parentElement) candidates.add(body.parentElement);
     }
+    if (candidates.size === 0) return;
+    const sessionId = viewedSession(ctx);
     for (const source of candidates) {
       if (
         source.closest(own) ||
@@ -298,14 +338,23 @@ export function installDomRenderer(
       if (!body) continue;
       const mount = mounts.get(source);
       const raw = body.textContent ?? "";
-      if (!isRichFence(source, body, raw)) {
+      const streaming = Boolean(source.closest("[data-streaming]"));
+      const cachedFence = fenceCache.get(source);
+      let rich: boolean;
+      if (
+        cachedFence &&
+        cachedFence.raw === raw &&
+        cachedFence.streaming === streaming
+      ) {
+        rich = cachedFence.isRich;
+      } else {
+        rich = isRichFence(source, body, raw, streaming);
+        fenceCache.set(source, { raw, streaming, isRich: rich });
+      }
+      if (!rich) {
         if (mount) remove(source, mount);
         continue;
       }
-      // While the model is still writing, show only nodes whose JSON is fully
-      // closed and that validate; the preview stays inert until it settles.
-      const streaming = Boolean(source.closest("[data-streaming]"));
-      const sessionId = viewedSession(ctx);
       const owner = fenceOwnerKey(source);
       // A failed child stays represented by its source until the document text
       // changes. Recreating the same failing tree would loop forever and make a
@@ -350,16 +399,21 @@ export function installDomRenderer(
         continue;
       }
       const mode: Mount["mode"] = spec ? "rich" : "diagnostic";
+      const nextSig =
+        streaming && spec ? streamingSignature(spec) : undefined;
+      // While streaming, skip redundant React re-renders if no new node closed.
       if (
         mount &&
-        mount.mode === mode &&
+        mount.streaming &&
+        streaming &&
+        mount.mode === "rich" &&
+        mode === "rich" &&
         !mount.failed &&
-        mount.raw === raw &&
         mount.sessionId === sessionId &&
-        mount.streaming === streaming &&
-        mount.owner === owner
+        mount.owner === owner &&
+        mount.streamingSignature === nextSig
       ) {
-        // Host reconciliation may remove the foreign sibling or reset hidden.
+        mount.raw = raw;
         if (source.nextSibling !== mount.container)
           source.after(mount.container);
         if (!source.hidden) source.hidden = true;
@@ -377,6 +431,7 @@ export function installDomRenderer(
                 source.hidden = target.hidden;
               },
               children: createElement(RichResponse, {
+                key: owner ?? "rich-ui",
                 spec,
                 parsedSpec: spec,
                 preview: streaming,
@@ -393,6 +448,7 @@ export function installDomRenderer(
                         entity,
                         entities,
                         entityTabReady,
+                        sessionId,
                       ),
               }),
             }),
@@ -416,6 +472,7 @@ export function installDomRenderer(
         mount.streaming = streaming;
         mount.error = error;
         mount.owner = owner;
+        mount.streamingSignature = nextSig;
         if (source.nextSibling !== mount.container)
           source.after(mount.container);
         if (!source.hidden) source.hidden = true;
@@ -436,6 +493,7 @@ export function installDomRenderer(
         error,
         sessionId,
         owner,
+        streamingSignature: nextSig,
       };
       mounts.set(source, next);
       source.after(container);
@@ -483,6 +541,7 @@ export function installDomRenderer(
     disposed = true;
     observer.disconnect();
     for (const [source, mount] of mounts) remove(source, mount);
+    SPEC_LOOKUP.clear();
   };
 }
 
@@ -491,6 +550,9 @@ export function apply(ctx: ClientContext): () => void {
   const seat = ctx.inject?.(["sidebarRight"], (injected) => {
     services.sidebar = injected.get("sidebarRight") as
       ClientContext["sidebarRight"] | undefined;
+    return () => {
+      services.sidebar = undefined;
+    };
   });
   let entityTab: EntityTabHandle | undefined;
   // Slots are optional: a host without them keeps the in-page drawer.
@@ -512,6 +574,10 @@ export function apply(ctx: ClientContext): () => void {
     } catch (error) {
       console.warn("[rich-ui] right sidebar unavailable", error);
     }
+    return () => {
+      entityTab?.dispose();
+      entityTab = undefined;
+    };
   });
   const dispose = installDomRenderer(
     ctx,
@@ -520,8 +586,8 @@ export function apply(ctx: ClientContext): () => void {
     () => entityTab?.ready() ?? false,
   );
   return () => {
-    seat?.();
-    seatSlots?.();
+    releaseHandle(seat, "sidebarRight seat release");
+    releaseHandle(seatSlots, "slots seat release");
     entityTab?.dispose();
     entityTab = undefined;
     dispose();

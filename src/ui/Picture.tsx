@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { ImageOff } from "lucide-react";
+import { t } from "./i18n";
 
 /** Image with a stable, accessible fallback. The caller owns sizing classes. */
 export function Picture({
@@ -8,14 +9,16 @@ export function Picture({
   ...props
 }: React.ImgHTMLAttributes<HTMLImageElement>) {
   const [failedSrc, setFailedSrc] = useState<string>();
+  const decorative = !alt;
   return failedSrc === src ? (
     <div
       className={`ru-image-fallback ${props.className ?? ""}`}
-      role="img"
-      aria-label={alt}
+      role={decorative ? undefined : "img"}
+      aria-label={decorative ? undefined : alt}
+      aria-hidden={decorative ? "true" : undefined}
     >
-      <ImageOff size={22} />
-      <span>Image unavailable</span>
+      <ImageOff size={22} aria-hidden="true" />
+      <span>{t("imageUnavailable")}</span>
     </div>
   ) : (
     <img

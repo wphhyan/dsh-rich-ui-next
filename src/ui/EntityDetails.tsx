@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import {
   ArrowUpRight,
   Check,
@@ -9,6 +9,7 @@ import {
 import type { Entity } from "../core/schema";
 import { formatNumber } from "./blocks/Metrics";
 import { InlineGallery, normalizeGalleryImages } from "./Gallery";
+import { t } from "./i18n";
 import { Picture } from "./Picture";
 
 export interface EntityDetailsProps {
@@ -19,12 +20,20 @@ export interface EntityDetailsProps {
   titleRef?: React.Ref<HTMLHeadingElement>;
 }
 
+function hostnameOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
+}
+
 /**
  * The body of an entity detail surface, shared by the in-page drawer and the
  * native right-sidebar tab. Chrome, focus handling and portals stay with the
  * host shell, so both surfaces show the same facts, gallery and sources.
  */
-export function EntityDetails({
+export const EntityDetails = React.memo(function EntityDetails({
   entity,
   entities,
   onSelect,
@@ -35,31 +44,38 @@ export function EntityDetails({
   const fallbackId = useId();
   const id = titleId ?? fallbackId;
   useEffect(() => setPage(0), [entity.id]);
-  const sourceKey = normalizeGalleryImages(
-    entity.images?.length ? entity.images : entity.image ? [entity.image] : [],
-    entity.title,
-  )
-    .map((frame) => frame.src)
-    .join("\n");
+  const images = useMemo(
+    () =>
+      normalizeGalleryImages(
+        entity.images?.length
+          ? entity.images
+          : entity.image
+            ? [entity.image]
+            : [],
+        entity.title,
+      ),
+    [entity.images, entity.image, entity.title],
+  );
+  const sourceKey = useMemo(
+    () => images.map((frame) => frame.src).join("\n"),
+    [images],
+  );
   // A streaming document can replace an entity's photos under the same id.
   useEffect(() => setPage(0), [sourceKey]);
-  const images = normalizeGalleryImages(
-    entity.images?.length ? entity.images : entity.image ? [entity.image] : [],
-    entity.title,
-  );
-  // The observed reference shows two portrait photos side by side, with dots
-  // for further pages. `single` opts into one captioned frame at a time, which
-  // is what an application screenshot needs: a paired half-width shot is not
-  // readable and its caption has nowhere to go.
   const single = entity.galleryLayout === "single";
   const perPage = single ? 1 : images.length > 1 ? 2 : 1;
   const pages = Math.ceil(images.length / perPage);
   const page = Math.min(rawPage, Math.max(0, pages - 1));
   const first = page * perPage;
   const visible = images.slice(first, first + perPage);
-  const related = (entity.related ?? [])
-    .map((entry) => entities.find((candidate) => candidate.id === entry))
-    .filter((entry): entry is Entity => Boolean(entry));
+  const related = useMemo(() => {
+    if (!entity.related?.length) return [];
+    const byId = new Map(entities.map((entry) => [entry.id, entry]));
+    return entity.related
+      .map((entry) => byId.get(entry))
+      .filter((entry): entry is Entity => Boolean(entry));
+  }, [entity.related, entities]);
+
   return (
     <>
       {single && images.length > 0 && (
@@ -103,7 +119,7 @@ export function EntityDetails({
             <div className="ru-detail-pager">
               <button
                 type="button"
-                aria-label="Previous photos"
+                aria-label={t("prevPhotos")}
                 disabled={page === 0}
                 onClick={() => setPage((current) => Math.max(0, current - 1))}
               >
@@ -114,7 +130,7 @@ export function EntityDetails({
               </output>
               <button
                 type="button"
-                aria-label="Next photos"
+                aria-label={t("nextPhotos")}
                 disabled={page === pages - 1}
                 onClick={() =>
                   setPage((current) => Math.min(pages - 1, current + 1))
@@ -145,8 +161,8 @@ export function EntityDetails({
         )}
         {entity.facts?.length ? (
           <dl className="ru-facts">
-            {entity.facts.map((fact) => (
-              <div key={fact.label}>
+            {entity.facts.map((fact, idx) => (
+              <div key={`${idx}:${fact.label}`}>
                 <dt>{fact.label}</dt>
                 <dd>
                   {typeof fact.value === "number"
@@ -159,10 +175,10 @@ export function EntityDetails({
         ) : null}
         {entity.cast?.length ? (
           <section>
-            <h3 className="ru-section-title">Cast</h3>
+            <h3 className="ru-section-title">{t("cast")}</h3>
             <ul className="ru-cast">
-              {entity.cast.map((member) => (
-                <li key={`${member.name}-${member.role ?? ""}`}>
+              {entity.cast.map((member, idx) => (
+                <li key={`${idx}:${member.name}:${member.role ?? ""}`}>
                   {member.image ? (
                     <Picture
                       src={member.image}
@@ -187,19 +203,19 @@ export function EntityDetails({
         ) : null}
         {entity.sources?.length ? (
           <section>
-            <h3 className="ru-section-title">Sources</h3>
-            {entity.sources.map((source) => (
+            <h3 className="ru-section-title">{t("sources")}</h3>
+            {entity.sources.map((source, idx) => (
               <a
                 className="ru-source"
                 href={source.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                key={source.url}
+                key={`${idx}:${source.url}`}
               >
                 <ExternalLink size={15} aria-hidden="true" />
                 <span>
                   {source.title}
-                  <small>{new URL(source.url).hostname}</small>
+                  <small>{hostnameOf(source.url)}</small>
                 </span>
                 <ArrowUpRight size={15} aria-hidden="true" />
               </a>
@@ -208,7 +224,7 @@ export function EntityDetails({
         ) : null}
         {related.length > 0 && (
           <section>
-            <h3 className="ru-section-title">Related</h3>
+            <h3 className="ru-section-title">{t("related")}</h3>
             {related.map((entry) => (
               <button
                 type="button"
@@ -223,11 +239,9 @@ export function EntityDetails({
           </section>
         )}
         {entity.sources?.length ? (
-          <p className="ru-provenance">
-            Details on this panel are linked to the sources above.
-          </p>
+          <p className="ru-provenance">{t("sourcesFootnote")}</p>
         ) : null}
       </div>
     </>
   );
-}
+});

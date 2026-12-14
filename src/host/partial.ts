@@ -20,6 +20,12 @@ interface Scan {
   unknown?: boolean;
 }
 
+function safeReviver(key: string, value: unknown): unknown {
+  if (key === "__proto__" || key === "constructor" || key === "prototype")
+    throw new Error("Unsafe JSON key");
+  return value;
+}
+
 /** Walk a JSON value starting at `start`, returning the end index or -1. */
 function valueEnd(raw: string, start: number): number {
   const first = raw[start];
@@ -48,13 +54,13 @@ function valueEnd(raw: string, start: number): number {
   // Primitive value: stop at the member or array delimiter.
   for (let i = start; i < raw.length; i++) {
     const ch = raw[i]!;
-    if (ch === "," || ch === "}" || ch === "]" || /\s/.test(ch)) return i;
+    if (ch === "," || ch === "}" || ch === "]" || ch <= " ") return i;
   }
   return -1;
 }
 
 function skipSpace(raw: string, index: number): number {
-  while (index < raw.length && /\s/.test(raw[index]!)) index++;
+  while (index < raw.length && raw.charCodeAt(index) <= 32) index++;
   return index;
 }
 
@@ -72,34 +78,34 @@ function stringEnd(raw: string, start: number): number {
 
 function tryJson(raw: string, from: number, to: number): unknown {
   try {
-    return JSON.parse(raw.slice(from, to));
+    return JSON.parse(raw.slice(from, to), safeReviver);
   } catch {
     return undefined;
   }
 }
 
-/** Elements of an array that are already closed; the trailing one is dropped. */
+/** Elements of an array that are already closed; also returns end index after `]`. */
 function completeElements(
   raw: string,
   open: number,
-): { items: unknown[]; complete: boolean } {
+): { items: unknown[]; complete: boolean; end: number } {
   const items: unknown[] = [];
   let index = skipSpace(raw, open + 1);
-  if (raw[index] === "]") return { items, complete: true };
+  if (raw[index] === "]") return { items, complete: true, end: index + 1 };
   for (;;) {
-    if (index >= raw.length) return { items, complete: false };
+    if (index >= raw.length) return { items, complete: false, end: -1 };
     const end = valueEnd(raw, index);
-    if (end === -1) return { items, complete: false };
+    if (end === -1) return { items, complete: false, end: -1 };
     const value = tryJson(raw, index, end);
-    if (value === undefined) return { items, complete: false };
+    if (value === undefined) return { items, complete: false, end: -1 };
     items.push(value);
     index = skipSpace(raw, end);
     if (raw[index] === ",") {
       index = skipSpace(raw, index + 1);
       continue;
     }
-    if (raw[index] === "]") return { items, complete: true };
-    return { items, complete: false };
+    if (raw[index] === "]") return { items, complete: true, end: index + 1 };
+    return { items, complete: false, end: -1 };
   }
 }
 
@@ -119,19 +125,14 @@ export function scanPrefix(raw: string): Scan {
     if (text[index] !== ":") return result;
     index = skipSpace(text, index + 1);
     if (key === "nodes" && text[index] === "[") {
-      const { items, complete } = completeElements(text, index);
+      const { items, complete, end } = completeElements(text, index);
       result.nodes = items;
-      if (!complete) return result;
-      // An array closed but the root may continue (e.g. entities after nodes).
-      const end = valueEnd(text, index);
-      if (end === -1) return result;
+      if (!complete || end === -1) return result;
       index = skipSpace(text, end);
     } else if (key === "entities" && text[index] === "[") {
-      const { items, complete } = completeElements(text, index);
-      if (!complete) return result;
+      const { items, complete, end } = completeElements(text, index);
+      if (!complete || end === -1) return result;
       result.entities = items;
-      const end = valueEnd(text, index);
-      if (end === -1) return result;
       index = skipSpace(text, end);
     } else {
       const end = valueEnd(text, index);
@@ -161,6 +162,12 @@ export function scanPrefix(raw: string): Scan {
   }
 }
 
+/** Fast structural check for streaming rich-ui documents regardless of key order. */
+export function hasStreamingRichHeader(raw: string): boolean {
+  const scan = scanPrefix(raw);
+  return scan.version === 1 && !scan.unknown;
+}
+
 /**
  * Build a renderable spec from the completed prefix. Nodes are accepted only in
  * order; a node that fails validation or points at an unknown entity stops the
@@ -180,28 +187,27 @@ export function parseStreamingSpec(raw: string): RichSpec | null {
   const base: Record<string, unknown> = { version: 1, entities };
   if (scan.title !== undefined) base.title = scan.title;
   if (scan.initialState !== undefined) base.initialState = scan.initialState;
-  // A node can be rejected only after the prefix that contains it, so valid
-  // prefixes are monotonic. Binary search finds the longest one with O(log n)
-  // full validations instead of validating every prefix on every frame.
-  const valid = (count: number) => {
-    try {
-      parseRichSpec({ ...base, nodes: nodes.slice(0, count) });
-      return true;
-    } catch {
-      return false;
-    }
-  };
+
+  // Happy-path fast check: validate the full completed prefix once (1 call vs log2(N)+1).
+  try {
+    return parseRichSpec({ ...base, nodes });
+  } catch {
+    if (nodes.length === 1) return null;
+  }
+
+  // Fallback binary search when a trailing node fails validation or references a pending entity.
+  let best: RichSpec | null = null;
   let low = 0;
-  let high = nodes.length;
+  let high = nodes.length - 1;
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);
-    if (valid(mid)) low = mid;
-    else high = mid - 1;
+    try {
+      best = parseRichSpec({ ...base, nodes: nodes.slice(0, mid) });
+      low = mid;
+    } catch {
+      high = mid - 1;
+    }
   }
   if (low === 0) return null;
-  try {
-    return parseRichSpec({ ...base, nodes: nodes.slice(0, low) });
-  } catch {
-    return null;
-  }
+  return best;
 }
