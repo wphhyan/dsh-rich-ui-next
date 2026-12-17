@@ -18,6 +18,8 @@ npm test
 npm pack --dry-run
 ```
 
+目录结构、数据流、常见改动步骤和发布流程见 [开发指南](docs/DEVELOPMENT.md)。
+
 ## 约束红线
 
 - 客户端与宿主包必须保持**零运行时 npm 依赖**（`lucide-react`、`react`、`react-dom` 仅放 `devDependencies` / 可选 `peerDependencies`）。

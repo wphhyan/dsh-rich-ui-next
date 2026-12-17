@@ -1,33 +1,16 @@
-# DSH integration: isolated rich-ui plugin
+# DSH 集成契约（dsh-rich-ui-next）
 
-## What is implemented
+本文记录插件与 DeepSeek Harness（DSH）之间的接口，对应当前验证目标
+**DSH 0.3.0-rc.3**（桌面端 `0.3.0-rc.3`，web/CLI 同为 0.3.0-rc.3）。
+改适配前先读本文与 [DEVELOPMENT.md](./DEVELOPMENT.md)。
 
-This is an out-of-tree Cordis bundle, not a Harness source patch. Target inspected: DSH `0.2.1-rc.2` installed at `/nix/store/ljpcc1lmg2qf186bbz5swzc2hn9knff5-deepseek-harness-0.2.1-rc.2/lib/deepseek-harness/`.
+## 定位
 
-- `src/host/index.ts`: Node plugin registers a structured-output instruction through `systemPrompt.section`, using `getSectionOrder('STRUCTURED_OUTPUT')`.
-- `src/host/client.tsx`: browser plugin exports `inject = ['sessions']`, `apply(ctx)` and a disposer. It mounts the actual `RichResponse` with a validated `RichSpec` and optional `onAction`.
-- `cordis.patch.yml`: inserts only `dsh-rich-ui-next` under `rich-ui`.
-- `vite.plugin.config.ts`: emits Node ESM plus the **real DSH browser module protocol**, not an ES-module script. The latter calls `window.__ModuleLoader__.load({ id, factory(require) { …; return module.exports } })`.
+这是一个 out-of-tree Cordis bundle，不修改 Harness 源码：一个包同时导出
+Node 宿主插件和浏览器客户端插件，通过 `cordis.patch.yml` 挂到自己的 id
+`rich-ui-next` 下，避免与旧版 `@kyoukisu/dsh-rich-ui` 冲突。
 
-### Why DOM, not a fictitious fence registry
-
-The installed `@changfenhuang/dsh-genui/src/index.ts` re-exports its Node plugin. Its `src/plugin/index.ts` installs prompt, tools and optional asset routes. Actual fence rendering in `src/client/index.tsx` calls `installDomFenceRenderer`; its `cordis.patch.yml` comment mentioning a fence registry is stale. Inspected renderer `lib/types/client/registry.d.ts` exposes generic slots, not a Markdown fence hook. `root` is explicitly a single occupied slot: registering there replaces the application and is forbidden.
-
-This adapter therefore follows genui's existing DOM technique, but claims **only `rich-ui`**, never `dsh-ui`. It requires an assistant ancestor `[data-chat-flow-kind="assistant-step"]`, an exact leaf language label, and a stock code surface (`.md-code-block`, `.code-block`, `.code-block-small`, or parent of `[data-code-block-content]`). While a stream is incomplete it previews only closed, valid nodes in an inert subtree, then activates the settled document; invalid source stays a native code block. It observes DOM settlement and revisions. Unload/removal unmounts roots and restores the source. It never replaces the host conversation component.
-
-### Security and actions
-
-Input is strict JSON, capped at 256,000 characters, rejecting pollution keys; `parseRichSpec` then enforces the shared schema. No `eval`, HTML parsing, structural JSON repair or arbitrary component imports. React render failures restore the source block. The renderer receives `(action: string, payload?: Record<string, unknown>) => void`; callbacks serialize `[rich-ui-action] {"action":…, "payload":…}` and send through `ctx.sessions.scope(capturedSessionId).get('conversation').send`. They do not look up a new active session at click time. Oversized actions/payloads are dropped, payloads are never logged, and no callback is supplied when the session is unavailable.
-
-### Model contract and native skill discovery
-
-The Node half registers one always-on structured-output section built from `prompt-rich-ui/prompt.md`: when a visual block is warranted, the strict root shape, local-first interactions and explicit model actions. There is no lazily loaded skill; the contract is part of the system prompt, and the two reference files are named by absolute path in that same section, to be opened only after a rejected block or for an unfamiliar node. The same Node half registers `rich_ui_validate` so the model can check the exact document before emitting it.
-
-The English skill links a complete field reference and six examples (including exact popover, tooltip and image-group contracts); examples were parsed with the actual current `parseRichSpec`. It distinguishes ordinary prose, rich-ui and dsh-ui, explains entities, local expressions, allowed actions and side effects, and never asks the model to emit arbitrary executable code. A new Node process is required to activate this registration; rebuilding a browser bundle alone does not activate Node changes. Published packages must include `skills/**` (including references). No additional runtime package dependencies are required beyond Node builtins. The host registers the `rich_ui_validate` tool, which runs the same strict parser against the exact document and returns `{valid,error}` without touching the conversation.
-
-## Package/build contract
-
-The package owner must configure these fields (the adapter task does not edit the manifest):
+## package.json 契约
 
 ```json
 {
@@ -37,90 +20,176 @@ The package owner must configure these fields (the adapter task does not edit th
   "exports": {
     ".": "./lib/host/index.js",
     "./client": "./lib/host/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
-    "client": { "inject": [], "platform": "web" }
-  }
+    "client": { "platform": "web" }
+  },
+  "engines": { "dsh": ">=0.2.2-rc.1 <0.4.0", "node": ">=22.19.0" }
 }
 ```
 
-The manifest `dsh.client.inject` is the **Node-side collection dependency list**, not the browser plugin dependency list. The browser export declares `sessions` separately. `./client` is mandatory: the inspected host resolves the browser asset through the package export, not a guessed filename.
+- `./client` 是客户端入口；宿主按 `dsh.client.platform` 选 `web`。
+- `dsh.client` 里不写 `inject`（那是宿主侧收集依赖，不是浏览器注入）。
+- `files` 必须包含 `lib/host/index.js`、`lib/host/client.js`、
+  `cordis.patch.yml`、`icon.svg`、`locale/*.json`、`prompt-rich-ui`、
+  README 与 LICENSE；`prompt-rich-ui` 不能漏（运行时要读 `prompt.md`，
+  并引用 `references/*.md`）。
 
-Build prerequisites: Node 22.19+ or 24+, TypeScript, Vite, React/ReactDOM and their type declarations; jsdom and Vitest for adapter tests. No installed DSH peers are needed for compilation because the adapter types only the structural service subset it uses. Browser `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client` stay external and are supplied by DSH's seeded module table. Bundle the renderer and Lucide icons. CSS is injected from the same JS artifact since the host does not load a Vite CSS manifest.
+## 宿主插件（src/host/index.ts → lib/host/index.js）
 
-```sh
-npm ci
+导出：`name = "dsh-rich-ui-next"`、`inject = ["systemPrompt", "tools"]`、
+`Config`（可能为 `undefined`）、`apply(ctx, config)`。
+
+### 系统提示段
+
+- 名称 `rich-ui:fence`，order 用
+  `ctx.systemPrompt.getSectionOrder("STRUCTURED_OUTPUT")`（缺省 9900），
+  `interpolate: false`。
+- `text` 是 **assembly provider**：`(assembly) => buildSection(hasTool,
+  mode)`。每次组装时现算，而不是注册时写死。
+- 正文来自 `prompt-rich-ui/prompt.md`，再加 `lead`（由 `promptMode` 决定）、
+  参考文件路径与“是否可用校验工具”的说明行。
+- 宿主/测试替身没有 `getSectionOrder` 时用 9900。
+
+### 工具可用性（0.3.0-rc.3 的关键点）
+
+DSH 0.3.0-rc.3 的 Chat 预设配置为
+`tool-registry-native.allow = [web_search, web_fetch]`，所以在 Chat 会话里
+`rich_ui_validate` 虽然全局注册了，却不会被该会话的工具根解析到。
+
+插件用 `ctx.tools.get("rich_ui_validate", assembly.scope)` 判断当前作用域
+是否可用：
+
+- 返回非 `undefined` → 提示词写入 “The host registers the
+  `rich_ui_validate` tool in this session. Call it once with the exact
+  document…” 以及 `helpFor` 指引。
+- 返回 `undefined`（Chat 等受限模式）→ 写入 “No `rich_ui_validate` tool
+  is registered in this session. Do not call it…” 且不出现任何
+  `rich_ui_validate({helpFor:…})` 文本。
+- `ctx.tools.get` 不存在或抛错（老宿主、未选工具根的注册表展示）→
+  退回 `hasTool`（工具注册是否成功）。
+
+因此 `prompt-rich-ui/prompt.md` **不要写死**工具名或调用步骤；那部分
+文本只放在 `buildSection` 的可用性分支里。
+
+### `rich_ui_validate` 工具
+
+- 入参：`document`（完整 JSON 字符串，≤256000 字符）或 `helpFor`
+  （`chart|table|stat|controls|entities|expr|layout|media`）。
+- 输出：`{valid:true,title?,nodes,entities}` 或
+  `{valid:false,error,errors?}`；`helpFor` 返回 `{valid:true,help}`。
+- `timeoutMs: 5000`，`isConcurrencySafe: () => true`，支持
+  `presentCall/presentResult`。
+- 校验逻辑就是 `validateRichSpec`（与客户端渲染前同一套），不接触会话。
+- `config.validateTool === false` 时不注册；`config.promptMode === "off"`
+  时不注册提示段（客户端渲染仍工作）。
+
+### 配置 Schema
+
+`buildConfigSchema()` 用 `createRequire(import.meta.url)` 从
+`DSH_INSTALL_DIR`（若设置）解析 `@deepseek-ai/schemastery`，返回
+`z.object({ promptMode, validateTool })`；宿主未提供 schemastery 时返回
+`undefined`（设置页就没有类型化控件）。`apply` 用 `readOption` 兼容
+Cordis 配置对象（`.get()`）与普通值。
+
+## 客户端插件（src/host/client.tsx → lib/host/client.js）
+
+导出：`name`、`inject = ["sessions"]`、`apply(ctx)`（返回清理函数）。
+
+### 客户端产物协议（Lazy-CJS）
+
+`vite.plugin.config.ts` 把浏览器 bundle 包成：
+
+```js
+window.__ModuleLoader__.load({
+  id: "dsh-rich-ui-next",
+  factory: (require) => { /* "use strict"; var module/exports; … return module.exports */ },
+});
+```
+
+约束：
+
+- 顶层不泄漏任何全局变量；`factory` 内先注入
+  `<style data-plugin="dsh-rich-ui-next">`（替换同 id 旧样式）。
+- 外部依赖只有 `react`、`react/jsx-runtime`、`react-dom`、
+  `react-dom/client`，由 DSH 模块表提供；其余（lucide 图标等）全部打进
+  `client.js`。
+- 产物不生成独立 CSS 文件（CSS 字符串内联在 JS 里）。
+- `src/host/bundle.test.ts` 对这些点有自动门禁。
+
+### 注入与可选服务
+
+- `sessions` 在模块 `inject` 里声明，直接 `ctx.sessions…` 使用。
+- 可选能力一律按需注入：
+  - `ctx.inject(["sidebarRight"], cb)` → `injected.get("sidebarRight")`
+    得到右侧栏控制器（`openTab(kind, { params })`）。
+  - `ctx.inject(["slots"], cb)` → `injected.get("slots")` 注册
+    `sidebar.right.pane.tab` / `sidebar.right.pane.tab.title`
+    （`slots.inject(name, fn)` + `slots.register({name,key,inject}, comp)`）。
+  - `ctx.inject(["sidebarRightTabs"], cb)` → 注册实体标签类型
+    `{ id, kind, keepMounted, title }`。
+- 缺任何一个都降级为页内抽屉/无右侧栏，不抛错。
+
+### DOM 渲染（不替换宿主组件）
+
+- 候选代码块：`.md-code-block, .code-block, .code-block-small`，以及
+  `[data-code-block-content]` 的父元素。
+- 只认 `[data-chat-flow-kind="assistant-step"]` 内的块，跳过
+  `[data-rich-ui-root]` 内部。
+- 语言标签来自 `[data-code-block-banner]`（DSH 0.3 是
+  `<div data-code-block-banner><div …>{lang}</div>…`），或没有 banner
+  时取非 body 的直属子元素文本。
+- 语言是单个 token 时只有 `rich-ui` 才认领；标签为空/非 token（如未识别
+  语言显示的 “Code block”）时按荷载形状判断：`{` 开头、
+  `version === 1` 且 `nodes` 为数组。
+- 流式（`[data-streaming]` 祖先）时用 `src/host/partial.ts` 只渲染已闭合
+  的完整节点；文档未完成前保留原生代码块。
+- 失败处理：流式结束仍非法 → 渲染 `Diagnostic` 并把原代码块还原；
+  重复失败且文本不变不重建（防闪烁循环）。
+- 卸载/清理：MutationObserver 断开，unmount 所有根，恢复 `hidden`。
+
+### 会话与动作
+
+- 当前主视图会话：`ctx.sessions.list.getSnapshot().ids` 里找
+  `ctx.sessions.retainInfo(id).getSnapshot().retainedBy.mainView > 0` 的 id。
+- `actionHandler(ctx, sessionId)` 在挂载时捕获会话 id，动作触发时
+  `ctx.sessions.scope(sessionId)?.get("conversation")?.send(text)`；
+  text 为 `[rich-ui-action] {json}`，超 32000 字符或解析失败则丢弃。
+- 持久化只用 `localStorage`，key 前缀 `dsh-rich-ui:state:v1:`，包含
+  session + 块指纹；只持久化声明的 `slider/switch/select/tabs`，
+  输入类/未绑定状态不写。
+
+## 安全与上限（摘要）
+
+- 严格 JSON，无 `eval`/HTML/任意 CSS；`JSON.parse` reviver 拒绝
+  `__proto__`、`constructor`、`prototype`。
+- 文档 ≤256,000 字符；`LIMITS`：深度 48、值 20000、节点 1000、
+  表达式深度 24 / 节点 256、字符串 16384、数组 1000、状态键 128、
+  求值步数 2048。
+- 表达式只有白名单运算符（`ExprOp`）；求值有步数与深度上限。
+- 非法文档绝不“修复后渲染”：原样保留代码块并显示诊断。
+
+## 版本兼容
+
+- DSH 0.3.x：`systemPrompt.section` 的 provider 形式可用；
+  `tools.get(name, scope)` 按作用域过滤（0.3.0-rc.3 实测、rc.5 源码确认）。
+  老宿主没有 `tools.get` 或尚无工具根时回退为“工具可用”。
+- DSH 0.3.0-rc.3：Chat 预设只放行 `web_search`/`web_fetch`，按上文
+  作用域判断处理（实测：标准模式 1 轮 4 步含校验调用；Chat 模式 1 轮
+  1 步、轨迹无工具调用，rich-ui 仍渲染）。
+
+## 构建命令
+
+```bash
 npx tsc --noEmit
+npx vite build --config vite.plugin.config.ts --mode host-node  # lib/host/index.js
+npx vite build --config vite.plugin.config.ts                   # lib/host/client.js
 npx vitest run src/host/client.test.tsx
-npx vite build --config vite.plugin.config.ts --mode host-node
-npx vite build --config vite.plugin.config.ts
 ```
 
-Both builds use `emptyOutDir: false` so the second does not delete the first. Generated assets are not source. The standalone Vite demo is not proof of host integration.
-
-## Exact isolated host test on this Nix machine
-
-Do not run `dsh plugin` without the isolated environment below. No restart, Nix rebuild, write into `/nix/store`, live profile install or port 3080 is needed. Run commands from the plugin checkout. This method reuses read-only installed host modules and needs neither Docker nor downloading another DSH. It does **not** copy live sessions, credentials or home patches.
-
-```sh
-set -eu
-PLUGIN_ROOT="$PWD"
-HOST_ROOT=/nix/store/ljpcc1lmg2qf186bbz5swzc2hn9knff5-deepseek-harness-0.2.1-rc.2/lib/deepseek-harness
-TEST_ROOT="$(mktemp -d /tmp/dsh-rich-ui-host.XXXXXX)"
-export HOME="$TEST_ROOT/home"
-export DSH_HOME="$TEST_ROOT/dsh"
-export DSH_AGENTS_HOME="$TEST_ROOT/agents"
-export XDG_CONFIG_HOME="$TEST_ROOT/config"
-export XDG_CACHE_HOME="$TEST_ROOT/cache"
-export XDG_DATA_HOME="$TEST_ROOT/data"
-mkdir -p "$HOME" "$DSH_AGENTS_HOME" "$TEST_ROOT/workspace"
-printf 'Isolated host root: %s\n' "$TEST_ROOT"
-# Initialize shipped web composition without booting a server.
-dsh --profile web --dump-config > "$TEST_ROOT/baseline.yml"
-# Profile-local symlink only. Core host bundles resolve from installation first.
-mkdir -p "$DSH_HOME/profiles/web/node_modules/@kyoukisu"
-ln -s "$PLUGIN_ROOT" "$DSH_HOME/profiles/web/node_modules/dsh-rich-ui-next"
-# Overlay references the linked package; does not require plugin-manager install.
-dsh --profile web --patch "$PLUGIN_ROOT/cordis.patch.yml" --dump-config > "$TEST_ROOT/composed.yml"
-# Start from the empty workspace, not the real configuration repository.
-cd "$TEST_ROOT/workspace"
-dsh --profile web --patch "$PLUGIN_ROOT/cordis.patch.yml" --host 127.0.0.1 --port 3189 --no-open
-```
-
-`HOST_ROOT` records provenance; the installed `dsh` executable already selects this store. If `dsh --version` changes, recheck the API before claiming compatibility. `--dump-config` initializes shipped profiles according to the inspected CLI boot contract. The symlink + explicit overlay avoid package-manager lifecycle scripts or profile dependency installation. If port 3189 is occupied, use another unused loopback port; never kill the existing listener. In an agent, run only the final command as a managed background job and record its job ID; stop that job, not a service unit. Treat `$TEST_ROOT` as evidence; do not delete it blindly.
-
-Open **http://127.0.0.1:3189/**, not the production GUI. Check the module ID appears in `window.__DSH_BOOT__` and fetch its exact advertised revision-bound combo URL (for example `/plugins/??dsh-rich-ui-next/client.js&rev=<boot-revision>`). Bare `/plugins/dsh-rich-ui-next` or unversioned URLs return 404 by design. In a fresh test session, ask the configured test model to output exactly:
-
-````text
-```rich-ui
-{"version":1,"nodes":[{"type":"text","content":"Isolated rich-ui smoke"},{"type":"button","label":"Send test","action":{"type":"send-message","text":"isolated click"}}]}
-```
-````
-
-If no provider is configured, a manually injected stock-shaped DOM fixture proves discovery/rendering, **not** model/session delivery. Do not copy production credentials merely to finish a smoke test. A complete real-host acceptance checks: rich UI rendered; `[data-rich-ui-root]` exists beside hidden source; malformed JSON stays visible as code; `dsh-ui` and ordinary code remain unchanged; click returns a scoped `[rich-ui-action]` message; refresh/history replay renders again; plugin unload restores original source. Record which checks actually ran.
-
-## Rapid rebuilds against the isolated host
-
-For browser-only work run `npx vite build --config vite.plugin.config.ts --watch` as its own managed background job. This builds the actual host CJS/module-loader artifact, not the standalone demo. The inspected shipped `dsh-client-hmr` polls artifact stat metadata and invokes `clientModules.rebuilt(id)`, replacing immutable bytes and publishing a new graph revision. This was observed on the running isolated host: after rebuilding, the package's advertised revision changed without restarting the host. The browser HMR receiver is present; refresh the isolated URL and verify its advertised revision and served artifact if automatic replacement does not occur. Do not promise hot updates merely because a Vite demo dev server is running.
-
-If a different host lacks `dsh-client-hmr` or the advertised revision stays unchanged, stop and start **only the isolated managed host job**, retaining its isolated environment. Node-half changes need that isolated process restart; browser artifact polling does not re-run the Node plugin. Production service restarts are neither necessary nor authorized.
-
-## Verification performed during implementation
-
-TypeScript check, both real plugin builds, the jsdom adapter tests and one actual-built-bundle VM module-loader test passed. Tests cover strict parsing, real React mounting, streaming settlement, malformed revisions, removed rows, unload restoration and captured-session action routing. A fresh isolated DSH home was booted on loopback port 3189; its GUI loaded successfully in a disposable browser; its boot graph contained this package; its revision-bound module endpoint returned 200 and included the exact built artifact. No production profile/service was changed.
-
-The parent-owned isolated host was then tested using `scripts/host-smoke.mjs` in the Playwright Docker image. The script reads the isolated Netscape cookie jar created by authenticated curl from the disposable launch URL; it never logs auth data. It loads the real host/browser module graph and injects only a stock-shaped assistant DOM fixture. Actual plugin mounting, local switch click plus computed output, malformed JSON fallback, ordinary-code preservation and not claiming dsh-ui all passed. Evidence is `.cache/isolated-host/host-smoke.json` and `host-smoke.png` (scratch, not source). Run with `docker run --rm --network host --ipc=host -v "$PWD:/work" -w /work mcr.microsoft.com/playwright:v1.64.1-noble node scripts/host-smoke.mjs` while the isolated host is running.
-
-A model/session history replay and model-action round trip remain **unproven**: the fresh profile has no model credentials. The fixture is injected DOM, not a stored transcript or a model response. No action delivery is simulated or asserted. Unload restoration is covered by jsdom tests, not a live plugin unload. The isolated host process lifecycle belongs to the task supervisor.
-
-## Limits
-
-- This is a compatibility adapter against observed DOM, not a stable public fence API. Changed labels/classes/assistant markers fail closed to raw code; the integration must be revalidated on host upgrades.
-- Only the main viewed session is resolved (`retainedBy.mainView`), mirroring installed genui. Multi-pane/embedded transcript rendering is not guaranteed; no session means local UI only. A later provider disappearance can drop an action.
-- Only completed JSON nodes are previewed while streaming; a partially written string or node never renders and the preview stays inert until settlement. The adapter opts into the renderer's safe sessionStorage persistence using owning session + nearest stable chat anchor/node/flow key + **row-local** code-block ordinal. The renderer owns canonical spec hashing/versioning and excludes text input values. Without a stable host anchor the fallback is session + content hash/length: identical unanchored blocks in one session share state, and the compact non-cryptographic hash is not a security identity. Multi-tab durability is not provided.
-- A claimed fence that the parser rejects mounts a diagnostic card with the exact error and the rejected source. The card copies both; it sends nothing. A browser plugin has no tool channel, so a repair button could only submit a visible user message. Validation happens in the host `rich_ui_validate` tool before the model emits the fence. A complete schema-teaching skill and compact Node instructions are included; no tool-result renderer, panel dock, or automatic repair loop is installed.
-- `conversation.send` queues a normal user message, not an RPC transaction. It can fail or trigger model costs. The adapter logs failure without the payload; no delivery retry or acknowledgement UI is implemented.
-- Only the fresh test home is isolated by these commands; this is not a process/filesystem security sandbox. Run in a container separately if untrusted plugin code needs containment.
-- Unit DOM tests and build checks are not a live-host acceptance. A running real-host session/action round trip must be reported separately.
+构建前置：Node 22.19+（或 24），devDependencies 里的 TypeScript、Vite、
+React/ReactDOM、jsdom、Vitest、Playwright。运行时零 npm 依赖。

@@ -49,6 +49,17 @@ dsh plugin --profile web add github:wphhyan/dsh-rich-ui-next
 
 ---
 
+## 文档导航
+
+- **[开发指南](docs/DEVELOPMENT.md)**：改项目先看这个。包含目录地图、一次回答的数据流、常见改动该动哪里（节点 / 表达式 / 动作 / 设置 / 样式 / 文案 / DSH 适配）、测试地图、发布与桌面端升级流程。
+- **[DSH 集成契约](docs/DSH-INTEGRATION.md)**：宿主插件与客户端插件对 DSH `0.3.0-rc.3` 的接口约定、Chat 模式工具可用性判断、Lazy-CJS 产物协议与安全上限。
+- **[贡献指南](CONTRIBUTING.md)**：文档与发版语言规范、本地验证清单、约束红线。
+- **[质量契约](docs/QUALITY.md)**、**[性能记录](docs/PERFORMANCE.md)**：验收标准与实测数据。
+- **[对齐记录](docs/PARITY.md)**、**[路线图](docs/ROADMAP.md)**、**[取舍记录](docs/COMPROMISES.md)**：与参考产品的差异、历史计划与已知妥协。
+- 设计笔记（多为历史英文/俄文记录）：[CODEX-NOTES](docs/CODEX-NOTES.md)、[REFERENCE-OBSERVATIONS](docs/REFERENCE-OBSERVATIONS.md)、[MEDIA-LAYOUT-PLAN](docs/MEDIA-LAYOUT-PLAN.md)、[PARITY-MEASUREMENTS](docs/PARITY-MEASUREMENTS.md)、[VISUAL-PARITY-PROCESS](docs/VISUAL-PARITY-PROCESS.md)。
+
+---
+
 ## 本地开发与验证
 
 需要 Node.js `>=22.19.0`：
@@ -56,17 +67,22 @@ dsh plugin --profile web add github:wphhyan/dsh-rich-ui-next
 ```bash
 git clone https://github.com/wphhyan/dsh-rich-ui-next.git
 cd dsh-rich-ui-next
-npm install
+npm ci
 
 # 启动本地组件预览页
 npm run dev
 
-# 构建宿主与客户端插件产物
+# 类型检查 + 预览页构建
+npm run build
+
+# 构建 DSH 宿主与客户端插件产物（lib/host/）
 npm run build:plugin
 
 # 运行单元测试
 npm test
 ```
+
+完整命令说明、改动手册与验证步骤见 [开发指南](docs/DEVELOPMENT.md)。
 
 ---
 

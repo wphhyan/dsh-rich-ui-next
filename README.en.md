@@ -54,10 +54,13 @@ Requires Node.js `>=22.19.0`:
 ```bash
 git clone https://github.com/wphhyan/dsh-rich-ui-next.git
 cd dsh-rich-ui-next
-npm install
+npm ci
 
 # Local component playground
 npm run dev
+
+# Type-check + playground build
+npm run build
 
 # Build host & client plugin bundles
 npm run build:plugin
@@ -65,6 +68,8 @@ npm run build:plugin
 # Run unit tests
 npm test
 ```
+
+See the Chinese-language [development guide](docs/DEVELOPMENT.md) for the directory map, data flow, how-to-change recipes, test map, release process and desktop upgrade steps; [DSH integration contract](docs/DSH-INTEGRATION.md) covers host/client interfaces and the DSH `0.3.0-rc.3` Chat-mode adaptation.
 
 ---
 
