@@ -14,6 +14,7 @@ This project is an actively maintained fork of [kyoukisu/dsh-rich-ui](https://gi
 ## Highlights
 
 - **DSH 0.3+ Native**: Supports DeepSeek Harness `>=0.2.2-rc.1 <0.4.0` with zero runtime npm dependencies, plugin icon, localized metadata, and typed Settings controls (`promptMode`: default / on-demand / off, `validateTool` toggle).
+- **DSH 0.3.0-rc.3 Chat Mode Compatible**: The prompt resolves against the session's actual tool root, so restricted modes such as Chat (which only expose web tools) never tell the model to call the hidden `rich_ui_validate` tool.
 - **Fast Core & Streaming**: Fast-path `evaluate()` for scalars and trusted parsed specs, `WeakMap`-cached state persistence, single-pass optimistic streaming preview, and strict Lazy-CJS / HMR style isolation.
 - **Multi-Error Validation & In-Memory Help**: `rich_ui_validate` collects up to 8 path-annotated errors per pass and supports `helpFor` lookups without reading files outside the workspace.
 - **Rich Interactive Blocks**: Searchable entity lists & right-sidebar tabs, KPI metrics, interactive charts (bar, horizontal-bar, line, area with `zeroBaseline`, donut, scatter, series toggles & one-click SVG copy), sortable/filterable/collapsible tables with Markdown & CSV copy, `accordion` & `timeline` blocks, multi-language highlighted code blocks with word-wrap toggle, click-to-zoom image lightboxes, and local calculators (`if`, `coalesce`, `clamp`, `fixed`, date comparisons).

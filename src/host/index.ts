@@ -88,12 +88,14 @@ interface HostContext {
     section(section: {
       name: string;
       order: number;
-      text: string;
+      text: string | ((context?: { scope?: unknown }) => string);
       interpolate?: boolean;
     }): Disposable;
   };
   tools?: {
     register(definition: ValidateTool): Disposable;
+    /** DSH 0.3 scoped lookup: undefined when the session's tool root excludes the tool (e.g. Chat mode). */
+    get?(name: string, scope?: unknown): unknown;
   };
 }
 
@@ -358,8 +360,8 @@ export function buildSection(
     ? `Need fields? Call \`rich_ui_validate({helpFor:"chart"|"table"|"stat"|"controls"|"entities"|"expr"|"layout"|"media"})\` (disk refs: ${SKILL_DIR}/references/schema.md, ${SKILL_DIR}/references/examples.md).`
     : `Reference files (only if needed): ${SKILL_DIR}/references/schema.md and ${SKILL_DIR}/references/examples.md.`;
   const toolLine = hasTool
-    ? "The host registers the `rich_ui_validate` tool. Call it once with the exact document before emitting each rich-ui block, fix any reported error, and send the validated document. The tool returns schema errors as a tool result; no user-visible repair message exists."
-    : "No `rich_ui_validate` tool is registered on this host. Do not call it; check the document against the reference files and send only a complete valid block.";
+    ? "The host registers the `rich_ui_validate` tool in this session. Call it once with the exact document before emitting each rich-ui block, fix any reported error, and send the validated document. The tool returns schema errors as a tool result; no user-visible repair message exists. Stop after two failed validations: drop optional nodes, keep the core list, retry once, then answer in prose."
+    : "No `rich_ui_validate` tool is registered in this session. Do not call it; check the document against the reference files and send only a complete valid block.";
   return [lead, body, refs, toolLine].join("\n\n");
 }
 
@@ -380,16 +382,33 @@ export function apply(
   const enableTool = readOption<boolean>(config, "validateTool", true);
 
   // Register first: the prompt must not promise a tool that this host refused.
+  let tool: ValidateTool | undefined;
   let disposeTool: Disposable;
   let hasTool = false;
   if (enableTool && ctx.tools?.register) {
     try {
-      disposeTool = ctx.tools.register(buildValidateTool());
+      tool = buildValidateTool();
+      disposeTool = ctx.tools.register(tool);
       hasTool = true;
     } catch (error) {
       console.warn("[rich-ui] validation tool unavailable", error);
     }
   }
+  // A registered tool is not necessarily callable: DSH 0.3 tool roots (such as
+  // the Chat preset, which allows only web tools) filter registrations per
+  // session. The prompt text is resolved per assembly so it never tells the
+  // model to call a tool that the session's tool root hides.
+  const toolAvailable = (assembly?: { scope?: unknown }): boolean => {
+    if (!hasTool || !tool) return false;
+    const lookup = ctx.tools?.get;
+    if (typeof lookup !== "function") return true;
+    try {
+      return lookup.call(ctx.tools, tool.name, assembly?.scope) !== undefined;
+    } catch {
+      // No root selected yet (registry-only presentation): keep the legacy text.
+      return true;
+    }
+  };
   let disposePrompt: Disposable;
   if (promptMode !== "off") {
     try {
@@ -400,7 +419,7 @@ export function apply(
       disposePrompt = ctx.systemPrompt.section({
         name: "rich-ui:fence",
         order: Number.isFinite(order) ? order : 9900,
-        text: buildSection(hasTool, promptMode),
+        text: (assembly) => buildSection(toolAvailable(assembly), promptMode),
         interpolate: false,
       });
     } catch (error) {

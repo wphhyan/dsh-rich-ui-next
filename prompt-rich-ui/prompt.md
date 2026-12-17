@@ -26,13 +26,11 @@ Emit a normal Markdown fenced block in the answer body:
 
 The root requires `version: 1` and `nodes`; `title`, `entities` and `initialState` are optional. Every `entity-ref`, `related` and `open-entity` target must exist in `entities`. Unknown fields, duplicate ids, dangling references and unsupported versions reject the whole block. `items` is valid only inside `meta` and `layers`, never at the root. Output strict JSON: no comments, trailing commas, NaN, functions or partial fragments, and never the JSON wrapped in another JSON string. The host keeps an invalid block as code and never patches it.
 
-Success: one valid block with the items the user asked about, `valid:true`, and every reference resolving.
+Success: one valid block with the items the user asked about and every reference resolving.
 
 ## Validate before sending
 
-Call `rich_ui_validate` once with the JSON string in `document` (no fences). It returns `{valid:true,...}` or `{valid:false,error,errors?}` (up to 8 path errors at once). Fix all errors and revalidate; for node fields call `rich_ui_validate({helpFor:"chart"|"table"|"stat"|"controls"|"entities"|"expr"|"layout"|"media"})`. Stop after two failed validations: drop optional nodes, keep the core list, retry once, then answer in prose.
-
-The call is a tool result, not a chat message, and it leaves no repair prompt. Never emit `[rich-ui-repair]`.
+Before sending, check the document against the contract above: strict JSON, `version: 1`, required fields, and every entity reference resolving. The host keeps an invalid block as code and never patches it, so fix the JSON yourself rather than relying on a repair message. Never emit `[rich-ui-repair]`.
 
 ## Compose the answer
 

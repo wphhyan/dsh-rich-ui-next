@@ -104,11 +104,41 @@ describe("rich_ui_validate host tool", () => {
       },
     });
     expect(dispose).toBeUndefined();
-    const text = section.mock.calls[0]![0].text as string;
+    const text = (section.mock.calls[0]![0].text as () => string)();
     expect(text).toContain("No `rich_ui_validate` tool is registered");
     expect(text).not.toContain(
       "The host registers the `rich_ui_validate` tool",
     );
+  });
+
+  it("hides the tool instructions when the session's tool root excludes it", () => {
+    const tool = buildValidateTool();
+    const register = vi.fn(() => vi.fn());
+    const get = vi.fn((name: string, scope?: unknown) =>
+      name === "rich_ui_validate" && scope !== "chat" ? tool : undefined,
+    );
+    const section = vi.fn();
+    apply({
+      systemPrompt: { getSectionOrder: () => 1, section },
+      tools: { register, get },
+    });
+    const text = section.mock.calls[0]![0].text as (context?: {
+      scope?: unknown;
+    }) => string;
+
+    const standard = text({ scope: "standard" });
+    expect(standard).toContain(
+      "The host registers the `rich_ui_validate` tool",
+    );
+    expect(standard).toContain("rich_ui_validate({helpFor:");
+
+    const chat = text({ scope: "chat" });
+    expect(chat).not.toContain(
+      "The host registers the `rich_ui_validate` tool",
+    );
+    expect(chat).not.toContain("rich_ui_validate({helpFor:");
+    expect(chat).toContain("No `rich_ui_validate` tool is registered");
+    expect(get).toHaveBeenCalledWith("rich_ui_validate", "chat");
   });
 
   it("makes collections the default and keeps one decision ladder", () => {

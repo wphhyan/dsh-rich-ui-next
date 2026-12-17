@@ -358,7 +358,10 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
   });
 
   it("respects DSH 0.3 plugin config promptMode (default/on-demand/off) and validateTool flag", () => {
-    const section = vi.fn((_arg: { text: string }) => () => {});
+    const section = vi.fn(
+      (_arg: { text: string | ((context?: { scope?: unknown }) => string) }) =>
+        () => {},
+    );
     const register = vi.fn(() => () => {});
     const ctx = {
       systemPrompt: { getSectionOrder: () => 9000, section },
@@ -379,7 +382,8 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
     });
     expect(register).toHaveBeenCalledTimes(1);
     expect(section).toHaveBeenCalledTimes(1);
-    expect(String(section.mock.calls[0]![0].text)).toContain(
+    const text = section.mock.calls[0]![0].text;
+    expect(String(typeof text === "function" ? text() : text)).toContain(
       "when the user asks for a visual layout",
     );
     onDemandDispose?.();
