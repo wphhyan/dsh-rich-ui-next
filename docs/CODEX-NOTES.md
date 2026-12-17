@@ -32,7 +32,7 @@ Checked 2026-10-29. Codex has a "Visualizations" section that decides *when* a v
 | Use a visualization when it helps, without waiting for an explicit request | Yes — the trigger now names the cases: comparison, change over time, cause/effect, reader-adjustable value |
 | Prefer interactive when explaining how something works or how it changes | Yes |
 | Tables for mappings and comparisons | Yes — `table` |
-| Mermaid for small static engineering diagrams | Not applicable yet: no diagram node |
+| Mermaid for small static engineering diagrams | Partially: the `diagram` node renders linear steps, not Mermaid/graph layout |
 | Publication-ready plots → standalone artifact, not inline | Not adopted: our charts are inline by design |
 | Usually skip visuals for a single fact, one-step action, simple edit, basic instruction | Yes — stated explicitly |
 | Markdown image syntax for media, absolute paths for local files | Not adopted: `image` takes http(s) only; local paths are not served by the renderer |

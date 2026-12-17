@@ -13,8 +13,8 @@
 
 ## 核心特性
 
-- **深度适配 DSH 0.3+**：支持 DeepSeek Harness `>=0.2.2-rc.1 <0.4.0`，零运行时 npm 依赖，自带插件图标、中文市场介绍与「设置 → 插件」配置页（支持 `promptMode` 默认/按需/关闭提示词模式与 `validateTool` 开关）。
-- **DSH 0.3.0-rc.3 Chat 模式兼容**：提示词按会话实际可用的工具根解析；在 Chat 模式等只开放部分工具的场景下，不会要求模型调用被隐藏的 `rich_ui_validate`。
+- **兼容 DSH 0.2.2-rc.1 ~ 0.3.x**：支持 DeepSeek Harness `>=0.2.2-rc.1 <0.4.0`（重点适配 `0.3.x`），零运行时 npm 依赖，自带插件图标、中文市场介绍与「设置 → 插件」配置页（支持 `promptMode` 默认/按需/关闭提示词模式与 `validateTool` 开关）。
+- **DSH 0.3.x Chat 模式兼容（0.3.0-rc.3 实测）**：提示词按会话实际可用的工具根解析；在 Chat 模式等只开放部分工具的场景下，不会要求模型调用被隐藏的 `rich_ui_validate`。
 - **高性能内核与流式预览**：`evaluate()` 标量与可信表达式零重解析快路径、持久化 `WeakMap` 缓存、流式单次乐观校验与按前缀签名防闪烁渲染。
 - **多错误 Schema 校验与免读盘帮助**：`rich_ui_validate` 单次最多汇总 8 条带 `$.nodes[i].field` 路径的诊断错误，支持 `helpFor` 内存查表，避免触发工作区外读盘审批。
 - **丰富的组件与交互体验**：实体卡片（支持本地搜索）与右侧栏详情页（Entity Tab）、KPI 指标板、交互图表（柱状 / 水平条形图 / 折线 / 面积 / 环形 / 散点，支持 `zeroBaseline`、多系列图例开关与一键复制 SVG）、可排序/筛选/折叠/一键复制 Markdown & CSV 的表格、`accordion` 折叠面板、`timeline` 时间轴、多语言语法高亮与自动换行代码块、可点击放大灯箱的图片画廊与本地计算器（支持 `if`/`coalesce`/`clamp`/`fixed` 与日期比较）。
@@ -54,8 +54,8 @@ dsh plugin --profile web add github:wphhyan/dsh-rich-ui-next
 - **[开发指南](docs/DEVELOPMENT.md)**：改项目先看这个。包含目录地图、一次回答的数据流、常见改动该动哪里（节点 / 表达式 / 动作 / 设置 / 样式 / 文案 / DSH 适配）、测试地图、发布与桌面端升级流程。
 - **[DSH 集成契约](docs/DSH-INTEGRATION.md)**：宿主插件与客户端插件对 DSH `0.3.0-rc.3` 的接口约定、Chat 模式工具可用性判断、Lazy-CJS 产物协议与安全上限。
 - **[贡献指南](CONTRIBUTING.md)**：文档与发版语言规范、本地验证清单、约束红线。
-- **[质量契约](docs/QUALITY.md)**、**[性能记录](docs/PERFORMANCE.md)**：验收标准与实测数据（历史记录，部分基于早期版本）。
-- **[对齐记录](docs/PARITY.md)**、**[路线图](docs/ROADMAP.md)**、**[取舍记录](docs/COMPROMISES.md)**：与参考产品的差异、历史计划与已知妥协（历史记录，可能与当前实现有出入）。
+- **[质量契约](docs/QUALITY.md)**：验收场景、门禁与当前未完成项；**[性能记录](docs/PERFORMANCE.md)**：0.5.6 历史实测（之后未重测）。
+- **[对齐记录](docs/PARITY.md)**、**[路线图](docs/ROADMAP.md)**、**[取舍记录](docs/COMPROMISES.md)**：参考产品对齐矩阵与已知取舍（部分为历史记录，最新核对见各文档头部）。
 - 设计笔记（多为历史英文/俄文记录）：[CODEX-NOTES](docs/CODEX-NOTES.md)、[REFERENCE-OBSERVATIONS](docs/REFERENCE-OBSERVATIONS.md)、[MEDIA-LAYOUT-PLAN](docs/MEDIA-LAYOUT-PLAN.md)、[PARITY-MEASUREMENTS](docs/PARITY-MEASUREMENTS.md)、[VISUAL-PARITY-PROCESS](docs/VISUAL-PARITY-PROCESS.md)。
 
 ---

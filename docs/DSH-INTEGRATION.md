@@ -159,9 +159,9 @@ window.__ModuleLoader__.load({
 - `actionHandler(ctx, sessionId)` 在挂载时捕获会话 id，动作触发时
   `ctx.sessions.scope(sessionId)?.get("conversation")?.send(text)`；
   text 为 `[rich-ui-action] {json}`，超 32000 字符或解析失败则丢弃。
-- 持久化只用 `localStorage`，key 前缀 `dsh-rich-ui:state:v1:`，包含
-  session + 块指纹；只持久化声明的 `slider/switch/select/tabs`，
-  输入类/未绑定状态不写。
+- 持久化只用 `sessionStorage`（标签页内有效），key 前缀
+  `dsh-rich-ui:state:v1:`，包含 session + 块指纹；只持久化声明的
+  `slider/switch/select/tabs`，输入类/未绑定状态不写。
 
 ## 安全与上限（摘要）
 
@@ -176,7 +176,7 @@ window.__ModuleLoader__.load({
 ## 版本兼容
 
 - DSH 0.3.x：`systemPrompt.section` 的 provider 形式可用；
-  `tools.get(name, scope)` 按作用域过滤（0.3.0-rc.3 实测、rc.5 源码确认）。
+  `tools.get(name, scope)` 按作用域过滤（目前只在 0.3.0-rc.3 实测）。
   老宿主没有 `tools.get` 或尚无工具根时回退为“工具可用”。
 - DSH 0.3.0-rc.3：Chat 预设只放行 `web_search`/`web_fetch`，按上文
   作用域判断处理（实测：标准模式 1 轮 4 步含校验调用；Chat 模式 1 轮

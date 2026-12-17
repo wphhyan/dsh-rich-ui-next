@@ -30,13 +30,17 @@ Reference screenshots and our captures are compared at the same viewport width; 
 | KPI cards with a change indicator                                     | Covered | `stat`; bold number, signed delta, semantic tone                                  |
 | Charts with axes, units, series legend and hover readout              | Covered | `dashboard`; multi-series line, tooltip, hidden data table for screen readers     |
 | Process / architecture flow                                           | Covered | `diagram`; ordered steps, connector labels, mobile reflow                         |
-| Syntax highlighting with copy                                         | Covered | `technical`; tokenizer for js/ts, Go, Python, shell, SQL, JSON, CSS                |
+| Syntax highlighting with copy                                         | Covered | `technical`; tokenizer for js/ts, Go, Python, shell, SQL, Rust, Java, C/C++, JSON, YAML, CSS |
 | Support-matrix style table                                            | Covered | `table` inside `card`                                                             |
 | Same-turn repair: invalid fence returns diagnostics to the model      | Partial | the host `rich_ui_validate` tool catches errors before sending and returns `{valid,error}` as a tool result; a bad fence still has no automatic same-turn repair, and the diagnostic card only copies the error |
 | Panel that reflows the conversation column                            | Covered | native right-column tab in Harness; isolated host showed a 647px column, related navigation and axe clean; drawer fallback |
 | Citations attached to prose                                           | Partial | sources live in the entity panel, not inline                                      |
 | Inline entity chip inside a sentence                                  | Covered | `[[entityId]]` in text resolves a declared entity and opens the same host surface; unknown ids stay text |
 | Filterable tables                                                     | Covered | `dashboard`; local substring filter, visible count and a no-results row           |
+| Searchable entity list                                                | Covered | `entity-list` with `searchable`; local filter regression in `tests/ui/upgrades.test.tsx` |
+| Accordion and timeline                                                | Covered | `accordion` single/multi toggle and `timeline` tones/icons; `tests/ui/upgrades.test.tsx` |
+| Horizontal bar chart and SVG export                                   | Covered | `chart kind:"horizontal-bar"` plus one-click SVG copy; `tests/ui/upgrades.test.tsx` |
+| Table Markdown/CSV export and row collapse                            | Covered | Copy Markdown/CSV and 50-row collapse/expand; `tests/ui/upgrades.test.tsx`          |
 | Scatter plot                                                          | Covered | `chart kind:"scatter"` with 1–200 numeric points, axis units, hidden data table   |
 | Mermaid / ER / sequence diagrams                                      | Missing | `diagram` is an ordered flow, not a graph layout engine                           |
 | Math (KaTeX)                                                          | Missing | not implemented                                                                    |
@@ -46,7 +50,7 @@ Reference screenshots and our captures are compared at the same viewport width; 
 | Persistent panel / canvas across turns                                 | Missing | not implemented                                                                    |
 | Mini-apps with isolated runtime                                       | Missing | deliberately out of scope                                                          |
 
-Coverage: **19 / 27** scenarios covered, **2 partial**, **6 missing**.
+Coverage: **25 / 33** scenarios covered, **2 partial**, **6 missing**.
 
 ## Visual deviations (known, not yet fixed)
 

@@ -4,7 +4,7 @@ Source: https://chatgpt.com/share/6ae19175-cc80-83ed-8f84-befd5376ec83
 
 Observed in anonymous ShardX browser at 2048 × 1088 viewport. This is observation, not inferred OpenAI internal architecture.
 
-- Shared conversation contains inline entity buttons (`Interstellar`, `Inception`) in prose as well as image/text rows inside a bordered containing surface. Our first movie fixture currently has only portrait carousel cards, so it does not reproduce this full vocabulary yet.
+- Shared conversation contains inline entity buttons (`Interstellar`, `Inception`) in prose as well as image/text rows inside a bordered containing surface. Our first movie fixture had only portrait carousel cards at the time, so it did not reproduce this full vocabulary yet (since addressed: the films fixture now includes entity rows and inline `entity-ref` chips).
 - Clicking the inline `Interstellar` entity opened a right-side host panel. The conversation column reflowed/narrowed; the background was not covered by a full-screen dark modal scrim. The first local implementation instead opens a modal dialog with a dimmed blurred background: this is a **known behaviour/parity deviation**, not pixel-equivalent.
 - In this anonymous shared session the entity panel displayed `Something went wrong. If this issue persists please contact us through our help center at help.openai.com.` and a retry glyph. Therefore successful entity detail contents/gallery geometry could not be captured or verified. Do not invent exact parity to unavailable success state.
 - Desktop panel began at approximately x=1548 in the 2048 px screenshot (~500 px width). It has a small close icon in the upper right and a thin dividing line, visually part of the app shell.

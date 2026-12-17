@@ -2,6 +2,8 @@
 
 This is the implementation backlog, not a completed-feature claim.
 
+Historical backlog from the upstream 0.x line. Several items have since shipped; check README.md and PARITY.md for current status.
+
 ## Foundation (in progress)
 
 - Strict versioned component contract, safe evaluator, typed local actions.
@@ -21,7 +23,7 @@ This is the implementation backlog, not a completed-feature claim.
 ## Rich reference vocabulary
 
 - Popover, tooltip, segmented controls, date input, checkbox/radio groups.
-- Sortable tables and local filters (implemented); entity search remains open.
+- Sortable tables, local filters and searchable entity lists (implemented).
 - Image lightbox, accessible carousels, media playback.
 - Sources/citations panel and document navigation with genuine provenance.
 - Writing artifact with explicit edit/copy/export behaviour.

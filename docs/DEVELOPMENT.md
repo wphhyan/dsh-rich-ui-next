@@ -58,7 +58,7 @@ src/
     i18n.ts            中英文文案与语言检测
     icons.ts           lucide 图标映射
     inline.tsx         行内富文本（只支持 `code` 和 **bold**）
-    persistence.ts     控件状态的可选 localStorage 持久化
+    persistence.ts     控件状态的可选 sessionStorage 持久化（标签页内有效）
     Diagnostic.tsx     无效文档时显示的结构化错误
     rich-ui.css        主样式（亮/暗主题 token）
   host/
@@ -332,7 +332,8 @@ DSH 0.3.0-rc.3 起 Chat 预设的 `tool-registry-native` 只放行
 ### 桌面端升级（本机）
 
 - `~/.dsh/profiles/desktop/package.json` 的 `dependencies` 写精确版本
-  （如 `"dsh-rich-ui-next": "1.0.2"`），并在 `dsh.profile.bundles` 里保留
+  （格式如 `"dsh-rich-ui-next": "x.y.z"`，填当前要装的版本号），并在
+  `dsh.profile.bundles` 里保留
   `dsh-rich-ui-next`。
 - 在 `~/.dsh/profiles/desktop` 下用应用内置 pnpm 安装（系统 node 可以）：
   ```bash
@@ -366,7 +367,7 @@ DSH 0.3.0-rc.3 起 Chat 预设的 `tool-registry-native` 只放行
 
 - 本文与 [DSH-INTEGRATION.md](./DSH-INTEGRATION.md) 是当前维护入口，以下
   设计/对齐文档来自上游或早期版本（多为英文/俄文），部分数字和结论未随
-  1.0.2 更新；与代码冲突时以源码和这两篇为准。
+  最新版本更新；与代码冲突时以源码和这两篇为准。
 - [DSH-INTEGRATION.md](./DSH-INTEGRATION.md)：宿主/客户端接口契约、0.3.0-rc.3 改动
 - [QUALITY.md](./QUALITY.md)、[PERFORMANCE.md](./PERFORMANCE.md)：质量与性能记录
 - [ROADMAP.md](./ROADMAP.md)、[PARITY.md](./PARITY.md)：历史计划与对齐记录

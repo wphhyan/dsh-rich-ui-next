@@ -20,7 +20,7 @@ No available original means `unverified`, not successful parity. A passing scree
 
 The acceptance contract is in [QUALITY.md](../docs/QUALITY.md); the backlog is in [ROADMAP.md](../docs/ROADMAP.md). The current lab runs separately from the main DSH; the address `http://127.0.0.1:4173` is not proof of integration into the user-facing Harness.
 
-The [Playwright configuration](../playwright.config.ts) already has desktop 1440 × 1000 and mobile on the iPhone 13 profile with Chromium; the [browser scenarios](../tests/e2e/scenarios.spec.ts) have four demos, both themes, interaction checks, overflow checks and screenshots of `.lab-answer`. A mobile profile with Chromium is emulation, not a Safari/iOS check.
+The [Playwright configuration](../playwright.config.ts) already has desktop 1440 × 1000 and mobile on the iPhone 13 profile with Chromium; the [browser scenarios](../tests/e2e/scenarios.spec.ts) cover eight demo scenarios (plus dedicated primitives checks), both themes, interaction checks, overflow checks and screenshots of `.lab-answer`. A mobile profile with Chromium is emulation, not a Safari/iOS check.
 
 In these scenarios, every TMDB image is replaced with one SVG. That is useful determinism for regression, but not evidence of the real posters or gallery. The current `maxDiffPixelRatio: .01` is an existing technical tolerance, **not** approval to lose detail and **not** "99% fidelity". Justify it with concrete diffs; this document does not change the configuration.
 
@@ -54,7 +54,7 @@ Before a comparison, record the actual values in the manifest, not the implied v
 
 Reference and actual must have the same text, posters, crop/fit, icons, font weights and metrics, container width and state. If the original asset is unavailable or the font cannot be reused legally, record a deviation and its effect on line wraps and geometry. Do not present a substituted asset as a match. For a separate deterministic regression, mock assets are acceptable, but mark the result as mocked and do not apply it to reference parity.
 
-For repeatable runs, use one pinned browser/container and lockfile. On NixOS, follow the container path from the [README](../README.md), and first check the `@playwright/test` version actually installed from the lockfile against the image: a range in the package manifest and an example command in the README are not a pin by themselves. Do not update the toolchain together with a visual correction; a browser/font environment migration is a separate review, not automatic acceptance of new goldens.
+For repeatable runs, use one pinned browser/container and lockfile. Use the Docker path in [DEVELOPMENT.md](./DEVELOPMENT.md) (`npm run test:browser` / `scripts/browser-check.sh`), and first check the `@playwright/test` version actually installed from the lockfile against the image: a range in the package manifest and an example command are not a pin by themselves. Do not update the toolchain together with a visual correction; a browser/font environment migration is a separate review, not automatic acceptance of new goldens.
 
 Before a screenshot, wait for the chosen UI state, `document.fonts.ready`, a successful `decode()` of the required images and stable geometry. Check failed loads. Do not just wait for a timer. `networkidle` or two identical captures do not prove that the content is correct: they can stabilize a fallback font or a broken image. Disable animations/transitions and the caret for a static comparison; fix the cursor, hover and focus state. For animation, check a separate agreed moment or the end state and reduced motion; do not hide the whole component.
 
@@ -62,7 +62,7 @@ Do not scale the reference to a "similar" size to get a smaller diff. If the ref
 
 ## 5. Matrix: content × environment × state
 
-The minimum regression smoke is all four demos (`technical`, `films`, `calculator`, `configurator`), desktop/mobile, light/dark. Fill reference parity only where a matching observation exists; the rest of the matrix stays unverified. Start from the existing test sizes; add a narrow width of 320 CSS px and an intermediate breakpoint as separate reflow checks, without replacing the matching reference viewport.
+The minimum regression smoke is all eight demo scenarios (`dashboard`, `technical`, `films`, `listing`, `calculator`, `configurator`, `pool`, `diagnostic`), desktop/mobile, light/dark. Fill reference parity only where a matching observation exists; the rest of the matrix stays unverified. Start from the existing test sizes; add a narrow width of 320 CSS px and an intermediate breakpoint as separate reflow checks, without replacing the matching reference viewport.
 
 Check more than the first screen:
 

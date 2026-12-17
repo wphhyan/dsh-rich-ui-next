@@ -1,5 +1,7 @@
 # Interaction performance · 0.5.6
 
+Historical measurement captured on upstream 0.5.6; not re-measured since.
+
 Measured, not inferred. Chromium in the pinned Playwright container, 1440 × 1000,
 production-shaped build served by Vite, real demo documents.
 

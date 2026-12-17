@@ -1,8 +1,10 @@
 # Measured baseline · 2026-10-28
 
+Snapshot captured 2026-10-28 (upstream 0.5.x); not re-measured after the 0.6/1.0 changes.
+
 Produced by `scripts/parity.mjs` inside the pinned browser container at 1440×1000 and 390×844, device scale 1, real fixtures. Full machine-readable output: `.cache/parity/measurements.json` (not committed).
 
-This is **our current rendering**, not the ChatGPT reference. It exists so that any visual change is measurable and so reference comparison can cite concrete numbers instead of impressions.
+This is **our rendering at capture time**, not the ChatGPT reference. It exists so that any visual change is measurable and so reference comparison can cite concrete numbers instead of impressions.
 
 | Property                       | Desktop 1440                                | Mobile 390             |
 | ------------------------------ | ------------------------------------------- | ---------------------- |
@@ -18,7 +20,7 @@ This is **our current rendering**, not the ChatGPT reference. It exists so that 
 
 ## Findings
 
-- **Icons are currently monochrome** (`rgb(107,107,107)` for every row icon). The reference uses semantic colour: muted timestamps, red failure marks, lock/trap warnings. This is a real fidelity gap, being fixed by a semantic `tone` on icons, not arbitrary hex.
+- **Icons were monochrome** at capture time (`rgb(107,107,107)` for every row icon). The reference uses semantic colour: muted timestamps, red failure marks, lock/trap warnings. This was later fixed with a semantic `tone` on icons (COMPROMISES.md P-012).
 - Card uses a 1 px border and no shadow; entity cards use the same construction. The reference's entity rows sit inside one bordered surface with internal separators rather than a shadowed card per item.
 - Column width 760 px on desktop matches the reference's reading column closely; mobile 354 px is the 390 px viewport minus 18 px gutters.
 
