@@ -2,7 +2,7 @@
 
 No entry below means accepted visual parity. User-facing quality target remains high; implementation shortcuts must be visible and revisited.
 
-Last reviewed against v1.0.2 on 2026-12-17.
+Last reviewed against v1.0.3 on 2026-12-17.
 
 | ID    | Status      | Area                       | Evidence / consequence                                                                                                                                                            | Next action                                                                                                                        |
 | ----- | ----------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,6 +1,6 @@
 {
   "name": "dsh-rich-ui-next",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "ChatGPT-style rich answers inside DeepSeek Harness (DSH 0.3+ compatible fork of dsh-rich-ui): entity panels, KPI cards, charts, tables, layers and local controls.",
   "author": "wphhyan",
   "license": "MIT",
