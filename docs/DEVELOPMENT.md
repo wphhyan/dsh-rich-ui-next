@@ -9,11 +9,15 @@
 需要 Node.js `>=22.19.0`。
 
 ```bash
-npm ci                 # 安装依赖
+npm ci                 # 安装依赖（会触发 prepare → build:plugin）
 npm run dev            # 本地组件预览（http://127.0.0.1:4173）
 npm run build          # 类型检查 + 预览页构建（dist/）
 npm run build:plugin   # 构建 DSH 宿主产物与客户端产物（lib/host/）
+npm run dev:plugin     # 监听源码并重建插件产物
 npm test               # Vitest：tests/core + tests/ui + src/host
+npm run format:check   # Prettier 检查（src/tests/scripts/配置）
+npx playwright install chromium
+                       # 本机跑 npm run test:e2e 前装一次浏览器
 npm run check          # build + build:plugin + test + 浏览器端测试（Docker）
 ```
 
@@ -33,8 +37,9 @@ npm run check          # build + build:plugin + test + 浏览器端测试（Dock
    照它输出 JSON 的。
 
 本仓库是 [kyoukisu/dsh-rich-ui](https://github.com/kyoukisu/dsh-rich-ui)
-（v0.6.2，MIT）的 fork，从 v0.7.0 起只面向 DSH 0.3+（`engines.dsh:
->=0.2.2-rc.1 <0.4.0`）。
+（v0.6.2，MIT）的 fork。`package.json` 声明 `engines.dsh:
+>=0.2.2-rc.1 <0.4.0`；当前验证目标与主要适配版本是 DSH `0.3.0-rc.3`
+（其他 0.3.x 未逐一实测，升级 DSH 后按“改 DSH 适配”核对）。
 
 ## 目录地图
 
@@ -63,6 +68,9 @@ src/
     entity-tab.tsx     右侧栏实体详情页（slots + sidebarRightTabs）
   demo/                预览页的演示数据与展示（fixtures.ts 等）
   main.tsx             组件实验室入口（npm run dev）
+index.html             预览页 HTML 入口
+playwright.config.ts   E2E 配置（desktop 1440×1000 + iPhone 13 模拟）
+vite.config.ts         预览页构建/开发服务器
 prompt-rich-ui/
   prompt.md            产出 rich-ui 块的系统提示正文
   references/schema.md 全字段参考
@@ -72,9 +80,32 @@ icon.svg               插件图标
 cordis.patch.yml       插件挂载点（id: rich-ui-next）
 vite.plugin.config.ts  DSH 插件两段构建：宿主 ESM + 客户端 Lazy-CJS
 tests/                 core、ui、e2e 测试
-scripts/               预览/截图/宿主冒烟等脚本
+scripts/
+  showcase.mjs         用真实 demo 截审阅图到 .cache/showcase（需 dev 服务）
+  parity.mjs           量测布局/样式到 .cache/parity/measurements.json
+  host-smoke.mjs       对隔离 DSH 宿主（127.0.0.1:3189）做冒烟
+  browser-check.sh     在 Docker Playwright 镜像里跑 e2e
+.github/workflows/ci.yml  CI：build + build:plugin + test + npm pack --dry-run
 docs/                  设计、兼容性、性能等记录（README 里有索引）
 ```
+
+## 本地预览页（组件实验室）
+
+`npm run dev` 打开 `http://127.0.0.1:4173`，地址栏支持
+`?demo=<名称>&theme=light|dark`。当前场景见 `src/main.tsx` 的 `labels`：
+`dashboard`、`apps`、`technical`、`films`、`listing`、`calculator`、
+`configurator`、`pool`、`primitives`、`diagnostic`。
+
+- 改现有场景：编辑 `src/demo/fixtures.ts`（或 `PrimitiveDemo.tsx` /
+  `DiagnosticDemo.tsx`）。
+- 新增场景：在 `fixtures.ts` 的 `demos` 里加文档（`DemoName` 会自动包含
+  它），再在 `src/main.tsx` 的 `labels` 与渲染分支里接上；需要截图回归就在
+  `tests/e2e/` 加用例。
+- E2E 快照放在 `tests/e2e/scenarios.spec.ts-snapshots/`（带 `-linux`
+  后缀）。更新快照建议用与 CI 一致的容器：先 `npm run dev`，再执行
+  `bash scripts/browser-check.sh --update-snapshots`，检查 diff 后再提交。
+- `scripts/showcase.mjs`、`scripts/parity.mjs` 也要求 `npm run dev` 已在
+  4173 端口运行；产物只写 `.cache/`（不入库）。
 
 ## 一次回答是怎么变成 UI 的
 
@@ -197,6 +228,9 @@ DSH 0.3.0-rc.3 起 Chat 预设的 `tool-registry-native` 只放行
 - 正文只改 `prompt-rich-ui/prompt.md` 与 `references/*`；结构化的一句
   “要不要调用 `rich_ui_validate`”只在 `src/host/index.ts` 的
   `buildSection(hasTool, mode)` 里生成，避免在 `prompt.md` 里写死工具名。
+- `tests/core/references.test.ts` 会解析 `examples.md` 里的每个 JSON
+  代码块，并检查 `schema.md` 是否列出所有核心节点类型；改参考文档后
+  必须跑 `npm test`。
 - 三种 `promptMode`：`default`（默认智能启用）、`on-demand`（按需）、
   `off`（不注入提示词，仍保留客户端渲染器）。改 `lead` 文案时同步
   `tests/ui/upgrades.test.tsx` 与 `src/host/tool.test.ts`。
@@ -249,10 +283,12 @@ DSH 0.3.0-rc.3 起 Chat 预设的 `tool-registry-native` 只放行
 | 命令 | 覆盖 |
 | --- | --- |
 | `npm test` | `tests/core`（schema/evaluator/references）、`tests/ui`（渲染/实体栏/持久化/升级回归）、`src/host`（宿主工具、客户端、流式、bundle 门禁） |
-| `npm run test:e2e` | Playwright 对 `npm run dev` 的预览页做桌面+移动端行为/截图测试（需本机 Playwright 浏览器） |
+| `npm run test:e2e` | Playwright 对 `npm run dev` 的预览页做桌面+移动端行为/截图测试（先 `npx playwright install chromium`） |
 | `npm run test:browser` | 在 Docker 的 Playwright 镜像里跑 e2e（`scripts/browser-check.sh`） |
 | `npm run check` | 上述全部 + 两段构建 |
+| `npm run format:check` | Prettier 检查；自动修复用 `npm run format` |
 | `scripts/host-smoke.mjs` | 对隔离的 DSH 宿主做冒烟（需已准备好的 `.cache/isolated-host` 证据） |
+| `.github/workflows/ci.yml` | push/PR 时跑 `npm ci`、build、build:plugin、test、`npm pack --dry-run` |
 
 几个容易误判的点：
 
@@ -276,12 +312,15 @@ DSH 0.3.0-rc.3 起 Chat 预设的 `tool-registry-native` 只放行
 仓库规则：**每次发版，GitHub（main + tag + Release）与 npm 必须同步**。
 
 1. 改完代码，跑 `npm run build && npm run build:plugin && npm test`。
-2. 升版本号：`package.json`（必要时 `package-lock.json` 顶部两处），
+2. 升版本号：`package.json`，以及 `package-lock.json` 的顶层 `version`
+   与 `packages[""].version`（两处都要改，保持一致），
    README 有特性变化时同步更新。
 3. 提交并推送：`git add -A && git commit -m "x.y.z: …" && git push origin main`
 4. 打 tag 并推送：`git tag -a vX.Y.Z -m "…" && git push origin vX.Y.Z`
 5. 创建 GitHub Release：`gh release create vX.Y.Z --title '…' --notes-file /tmp/notes.md`
-6. 发布 npm：`npm publish`。有几件事要注意：
+6. 检查包内容：`npm pack --dry-run`，确认包含 `lib/host/*`、`prompt-rich-ui`、
+   `locale`、`cordis.patch.yml`、README、LICENSE。
+7. 发布 npm：`npm publish`。有几件事要注意：
    - 可能需要浏览器二次验证（会打印 `https://www.npmjs.com/auth/cli/...`，
      在浏览器里批准；在 TTY 里按回车会自动打开）。
    - npm 12 有个坑：发布中途验证没走完，会留下 “Cannot publish over
@@ -325,6 +364,9 @@ DSH 0.3.0-rc.3 起 Chat 预设的 `tool-registry-native` 只放行
 
 ## 相关文档
 
+- 本文与 [DSH-INTEGRATION.md](./DSH-INTEGRATION.md) 是当前维护入口，以下
+  设计/对齐文档来自上游或早期版本（多为英文/俄文），部分数字和结论未随
+  1.0.2 更新；与代码冲突时以源码和这两篇为准。
 - [DSH-INTEGRATION.md](./DSH-INTEGRATION.md)：宿主/客户端接口契约、0.3.0-rc.3 改动
 - [QUALITY.md](./QUALITY.md)、[PERFORMANCE.md](./PERFORMANCE.md)：质量与性能记录
 - [ROADMAP.md](./ROADMAP.md)、[PARITY.md](./PARITY.md)：历史计划与对齐记录
