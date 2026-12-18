@@ -9,6 +9,13 @@ import {
   type Disposable,
   type EntityTabHandle,
 } from "./entity-tab";
+import {
+  installSettingsPage,
+  SETTINGS_NAMESPACE,
+  type LiveConfigForm,
+  type SettingsPageHandle,
+  type SettingsSlotRegistry,
+} from "./settings-page";
 import { hasStreamingRichHeader, parseStreamingSpec } from "./partial.ts";
 import { parseRichSpec, type RichSpec } from "../core/schema";
 
@@ -546,7 +553,10 @@ export function installDomRenderer(
 }
 
 export function apply(ctx: ClientContext): () => void {
-  const services: { sidebar?: ClientContext["sidebarRight"] } = {};
+  const services: {
+    sidebar?: ClientContext["sidebarRight"];
+    configForm?: LiveConfigForm;
+  } = {};
   const seat = ctx.inject?.(["sidebarRight"], (injected) => {
     services.sidebar = injected.get("sidebarRight") as
       ClientContext["sidebarRight"] | undefined;
@@ -554,7 +564,22 @@ export function apply(ctx: ClientContext): () => void {
       services.sidebar = undefined;
     };
   });
+  let seatConfigForms: Disposable;
+  try {
+    seatConfigForms = ctx.inject?.(["configForms"], (injected) => {
+      const forms = injected.get("configForms") as
+        | { get?(namespace: string): LiveConfigForm | undefined }
+        | undefined;
+      services.configForm = forms?.get?.(SETTINGS_NAMESPACE);
+      return () => {
+        services.configForm = undefined;
+      };
+    });
+  } catch (error) {
+    console.warn("[rich-ui] configForms unavailable", error);
+  }
   let entityTab: EntityTabHandle | undefined;
+  let settingsPage: SettingsPageHandle | undefined;
   // Slots are optional: a host without them keeps the in-page drawer.
   const seatSlots = ctx.inject?.(["slots"], (injected) => {
     const slots = injected.get("slots") as
@@ -562,6 +587,8 @@ export function apply(ctx: ClientContext): () => void {
     if (!slots) return;
     entityTab?.dispose();
     entityTab = undefined;
+    settingsPage?.dispose();
+    settingsPage = undefined;
     try {
       entityTab = installEntityTab(
         {
@@ -574,9 +601,19 @@ export function apply(ctx: ClientContext): () => void {
     } catch (error) {
       console.warn("[rich-ui] right sidebar unavailable", error);
     }
+    try {
+      settingsPage = installSettingsPage(
+        slots as unknown as SettingsSlotRegistry,
+        () => services.configForm,
+      );
+    } catch (error) {
+      console.warn("[rich-ui] settings page unavailable", error);
+    }
     return () => {
       entityTab?.dispose();
       entityTab = undefined;
+      settingsPage?.dispose();
+      settingsPage = undefined;
     };
   });
   const dispose = installDomRenderer(
@@ -587,9 +624,12 @@ export function apply(ctx: ClientContext): () => void {
   );
   return () => {
     releaseHandle(seat, "sidebarRight seat release");
+    releaseHandle(seatConfigForms, "configForms seat release");
     releaseHandle(seatSlots, "slots seat release");
     entityTab?.dispose();
     entityTab = undefined;
+    settingsPage?.dispose();
+    settingsPage = undefined;
     dispose();
   };
 }

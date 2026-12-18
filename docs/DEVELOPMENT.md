@@ -38,7 +38,7 @@ npm run check          # build + build:plugin + test + 浏览器端测试（Dock
 
 本仓库是 [kyoukisu/dsh-rich-ui](https://github.com/kyoukisu/dsh-rich-ui)
 （v0.6.2，MIT）的 fork。`package.json` 声明 `engines.dsh:
->=0.2.2-rc.1 <0.4.0`；当前验证目标与主要适配版本是 DSH `0.3.0-rc.3`
+>=0.2.2-rc.1 <0.4.0`；当前验证目标与主要适配版本是 DSH `0.3.0-rc.4`
 （其他 0.3.x 未逐一实测，升级 DSH 后按“改 DSH 适配”核对）。
 
 ## 目录地图
@@ -66,6 +66,7 @@ src/
     client.tsx         客户端插件：apply(ctx)、DOM 扫描 installDomRenderer、动作/会话
     partial.ts         流式前缀解析（只渲染已闭合的完整节点，不修 JSON）
     entity-tab.tsx     右侧栏实体详情页（slots + sidebarRightTabs）
+    settings-page.tsx  DSH 0.3 插件页配置表单（plugins.row.config + configForms）
   demo/                预览页的演示数据与展示（fixtures.ts 等）
   main.tsx             组件实验室入口（npm run dev）
 index.html             预览页 HTML 入口
@@ -85,7 +86,9 @@ scripts/
   parity.mjs           量测布局/样式到 .cache/parity/measurements.json
   host-smoke.mjs       对隔离 DSH 宿主（127.0.0.1:3189）做冒烟
   browser-check.sh     在 Docker Playwright 镜像里跑 e2e
-.github/workflows/ci.yml  CI：build + build:plugin + test + npm pack --dry-run
+.github/workflows/
+  ci.yml               CI：build + build:plugin + test + npm pack --dry-run
+  publish.yml          打 v* 标签后通过 npm OIDC Trusted Publishing 自动构建、测试并发布
 docs/                  设计、兼容性、性能等记录（README 里有索引）
 ```
 
@@ -316,11 +319,11 @@ DSH 0.3.0-rc.3 起 Chat 预设的 `tool-registry-native` 只放行
    与 `packages[""].version`（两处都要改，保持一致），
    README 有特性变化时同步更新。
 3. 提交并推送：`git add -A && git commit -m "x.y.z: …" && git push origin main`
-4. 打 tag 并推送：`git tag -a vX.Y.Z -m "…" && git push origin vX.Y.Z`
+4. 打 tag 并推送：`git tag -a vX.Y.Z -m "…" && git push origin vX.Y.Z`（会自动触发 `.github/workflows/publish.yml` 通过 npm OIDC Trusted Publishing 执行校验、构建、测试并发布到 npm）。
 5. 创建 GitHub Release：`gh release create vX.Y.Z --title '…' --notes-file /tmp/notes.md`
-6. 检查包内容：`npm pack --dry-run`，确认包含 `lib/host/*`、`prompt-rich-ui`、
+6. 如需本地手动核对包内容：`npm pack --dry-run`，确认包含 `lib/host/*`、`prompt-rich-ui`、
    `locale`、`cordis.patch.yml`、README、LICENSE。
-7. 发布 npm：`npm publish`。有几件事要注意：
+7. 若自动发布未启用或需要手动发布 npm：`npm publish`。有几件事要注意：
    - 可能需要浏览器二次验证（会打印 `https://www.npmjs.com/auth/cli/...`，
      在浏览器里批准；在 TTY 里按回车会自动打开）。
    - npm 12 有个坑：发布中途验证没走完，会留下 “Cannot publish over

@@ -1451,7 +1451,7 @@ body[data-ds-dark-theme] .rich-ui {
 .ru-chart-canvas {
   position: relative;
 }
-.ru-chart svg {
+.ru-chart-canvas > svg {
   width: 100%;
   height: auto;
   display: block;
@@ -3167,6 +3167,8 @@ button.ru-inline-entity:hover {
   color: var(--ru-muted);
   font: inherit;
   font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: color 120ms ease, border-color 120ms ease;
 }
@@ -3474,4 +3476,102 @@ button.ru-inline-entity:hover {
   font-size: 12px;
   color: var(--ru-muted);
   line-height: 1.45;
+}
+
+.ru-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 560px;
+  padding: 16px 18px;
+  border: 1px solid var(--ru-border);
+  border-radius: 12px;
+  background: var(--ru-surface);
+  color: var(--ru-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ru-settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ru-settings-field-inline {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+}
+.ru-settings-field-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ru-settings-label {
+  font-weight: 600;
+  color: var(--ru-ink);
+}
+.ru-settings-hint,
+.ru-settings-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ru-muted);
+}
+.ru-settings-select {
+  margin-top: 4px;
+  padding: 7px 10px;
+  border: 1px solid var(--ru-border-strong);
+  border-radius: 8px;
+  background: var(--ru-bg);
+  color: var(--ru-ink);
+  font: inherit;
+  font-size: 13px;
+}
+.ru-settings-select:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.ru-settings-checkbox {
+  margin: 3px 0 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--ru-accent);
+  cursor: pointer;
+}
+.ru-settings-checkbox:disabled {
+  cursor: default;
+}
+.ru-settings-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+.ru-settings-btn {
+  padding: 6px 14px;
+  border: 1px solid var(--ru-border-strong);
+  border-radius: 8px;
+  background: var(--ru-bg);
+  color: var(--ru-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ru-settings-btn-primary {
+  border-color: var(--ru-accent);
+  background: var(--ru-accent);
+  color: var(--ru-accent-ink);
+}
+.ru-settings-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ru-settings-status {
+  font-size: 12px;
+  color: var(--ru-success);
+}
+.ru-settings-status[data-tone="danger"] {
+  color: var(--ru-danger);
 }

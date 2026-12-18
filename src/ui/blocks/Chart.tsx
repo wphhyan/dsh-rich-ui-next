@@ -264,17 +264,27 @@ export const Chart = React.memo(function Chart({
           : (index * plotW) / (categories.length - 1));
   const multi = allSeries.length > 1;
   const labelEvery = Math.ceil(categories.length / (narrow ? 6 : 9));
-  const description = `${
+  const kindLabel = t(
     node.kind === "donut"
-      ? "Donut chart"
+      ? "chartKindDonut"
       : node.kind === "horizontal-bar"
-        ? "Horizontal bar chart"
+        ? "chartKindHorizontalBar"
         : node.kind === "bar"
-          ? "Bar chart"
+          ? "chartKindBar"
           : node.kind === "area"
-            ? "Area chart"
-            : "Line chart"
-  }: ${categories.length} categories${multi ? `, ${allSeries.length} series` : ""}`;
+            ? "chartKindArea"
+            : "chartKindLine",
+  );
+  const description = multi
+    ? t("chartDescCategoriesSeries", {
+        kind: kindLabel,
+        count: categories.length,
+        series: allSeries.length,
+      })
+    : t("chartDescCategories", {
+        kind: kindLabel,
+        count: categories.length,
+      });
 
   if (categories.length === 0)
     return (
@@ -868,7 +878,9 @@ function Scatter({
   const xTicks = niceTicks(xLo, xHi, narrow ? 4 : 5);
   const yTicks = niceTicks(yLo, yHi, 5);
   const label = (value: number) => formatTick(value);
-  const description = `Scatter chart: ${points.length} points`;
+  const description = t("chartDescScatter", {
+    count: points.length,
+  });
   const active = hover === null ? null : points[hover];
   return (
     <figure className="ru-chart ru-chart-scatter" aria-label={description}>

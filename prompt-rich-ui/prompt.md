@@ -40,7 +40,7 @@ Before sending, check the document against the contract above: strict JSON, `ver
 - Choose `thumbShape` by what the image is: `square` for products, `landscape` for application screenshots, the default poster for films and covers. A short `badge` marks one highlight such as "Cheapest".
 - `images` accepts URLs or `{src, alt, caption}`; `galleryLayout:"single"` shows one captioned screenshot at a time. `image-group` with `presentation:"gallery"` does the same inline; its default `button` opens the shared viewer.
 - Controls: `input` (text, number, date), `select`, `slider`, `switch`, `checkbox`, `radio`, `segmented`, `tabs`.
-- `stat` is a number to remember; `chart` covers bar, horizontal-bar (ideal for long labels/rankings), line, area (`zeroBaseline:false` for tight ranges), donut and scatter; `table` covers comparison rows (`sortable`, `filterable`, `format:"status"|"progress"`).
+- `stat` is a number to remember; `chart` takes `kind`: `"bar"`, `"horizontal-bar"` (ideal for long labels/rankings; never use an `orientation` field), `"line"`, `"area"` (`zeroBaseline:false` for tight ranges), `"donut"` or `"scatter"`; `table` covers comparison rows (`sortable`, `filterable`, `format:"status"|"progress"`).
 - `diagram` holds 1–12 ordered steps; `timeline` holds 1–24 chronological milestones (`time`, `title`, `detail`, `tone`, `icon`); `accordion` holds 1–20 collapsible sections (`id`, `title`, `children`); `layers` holds nested boxes (max 3 levels).
 - `code` renders code with an optional `language`; `video` and `audio` are direct files, never embed frames.
 - Inline text supports `code`, **bold**, `[label](https://…)` and `[[entityId]]`. Headings, lists and Markdown tables inside a text node stay literal: use `card` titles, `entity-list` and `table`.

@@ -1,0 +1,246 @@
+// @vitest-environment jsdom
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setRichUiLocale } from "../ui/i18n";
+import { RichResponse } from "../ui/RichResponse";
+import {
+  installSettingsPage,
+  makeSettingsPage,
+  SETTINGS_SLOT_KEY,
+  SETTINGS_SLOT_NAME,
+  type ConfigPageForm,
+  type SettingsViewProps,
+} from "./settings-page";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+  true;
+
+describe("settings-page slot & v1.0.4 regressions", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    setRichUiLocale("en");
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+    setRichUiLocale(undefined);
+  });
+
+  it("registers plugins.row.config with the exact bundle#row key and cleans up", () => {
+    const registered: Array<{ name: string; key: string }> = [];
+    const released = vi.fn();
+    const uninjected = vi.fn();
+    let teardown: (() => void) | undefined;
+
+    const handle = installSettingsPage({
+      inject(name, cb) {
+        expect(name).toBe(SETTINGS_SLOT_NAME);
+        teardown = cb();
+        return uninjected;
+      },
+      register(options) {
+        registered.push(options);
+        return released;
+      },
+    });
+
+    expect(registered).toEqual([
+      { name: "plugins.row.config", key: SETTINGS_SLOT_KEY },
+    ]);
+
+    teardown?.();
+    expect(released).toHaveBeenCalledTimes(1);
+
+    handle.dispose();
+    expect(uninjected).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders summary view without crashing when switching to page view", async () => {
+    const Page = makeSettingsPage();
+    const form: ConfigPageForm = {
+      state: {
+        status: "ready",
+        value: { promptMode: "default", validateTool: true },
+        revision: 1,
+        writable: true,
+      },
+      mutate: vi.fn().mockResolvedValue(true),
+    };
+
+    await act(async () => {
+      root.render(React.createElement(Page, { view: "summary" }));
+    });
+    expect(container.textContent).toContain("Configure rich-ui");
+
+    await act(async () => {
+      root.render(React.createElement(Page, { view: "page", form }));
+    });
+    const select = container.querySelector("select") as HTMLSelectElement;
+    expect(select?.value).toBe("default");
+  });
+
+  it("submits only changed fields with expected revision and preserves values after save", async () => {
+    const mutate = vi.fn().mockResolvedValue(true);
+    const form: ConfigPageForm = {
+      state: {
+        status: "ready",
+        value: { promptMode: "default", validateTool: true },
+        revision: 7,
+        writable: true,
+      },
+      mutate,
+    };
+    const Page = makeSettingsPage();
+
+    await act(async () => {
+      root.render(React.createElement(Page, { view: "page", form }));
+    });
+
+    const select = container.querySelector("select") as HTMLSelectElement;
+    const checkbox = container.querySelector(
+      'input[type="checkbox"]',
+    ) as HTMLInputElement;
+    const submit = container.querySelector(
+      'button[type="submit"]',
+    ) as HTMLButtonElement;
+
+    expect(submit.disabled).toBe(true);
+
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLSelectElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(select, "on-demand");
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(submit.disabled).toBe(false);
+
+    await act(async () => {
+      checkbox.click();
+    });
+    expect(checkbox.checked).toBe(false);
+
+    await act(async () => {
+      submit.click();
+    });
+
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate).toHaveBeenCalledWith(
+      [
+        { op: "set", path: ["promptMode"], value: "on-demand" },
+        { op: "set", path: ["validateTool"], value: false },
+      ],
+      7,
+    );
+    expect(select.value).toBe("on-demand");
+    expect(container.textContent).toContain("Saved.");
+  });
+
+  it("shows read-only, unavailable, and save-failure states", async () => {
+    const Page = makeSettingsPage();
+
+    await act(async () => {
+      root.render(
+        React.createElement(Page, { view: "page" } as SettingsViewProps),
+      );
+    });
+    expect(container.textContent).toContain("not exposed");
+
+    const failMutate = vi.fn().mockResolvedValue(false);
+    const roForm: ConfigPageForm = {
+      state: {
+        status: "ready",
+        value: { promptMode: "off", validateTool: false },
+        revision: 2,
+        writable: false,
+      },
+      mutate: failMutate,
+    };
+    await act(async () => {
+      root.render(React.createElement(Page, { view: "page", form: roForm }));
+    });
+    expect(container.textContent).toContain("read-only");
+    expect(
+      (container.querySelector("select") as HTMLSelectElement).disabled,
+    ).toBe(true);
+
+    const rwFailForm: ConfigPageForm = {
+      state: {
+        status: "ready",
+        value: { promptMode: "default", validateTool: true },
+        revision: 3,
+        writable: true,
+      },
+      mutate: failMutate,
+    };
+    await act(async () => {
+      root.render(
+        React.createElement(Page, { view: "page", form: rwFailForm }),
+      );
+    });
+    await act(async () => {
+      (
+        container.querySelector('input[type="checkbox"]') as HTMLInputElement
+      ).click();
+    });
+    await act(async () => {
+      (
+        container.querySelector('button[type="submit"]') as HTMLButtonElement
+      ).click();
+    });
+    expect(container.textContent).toContain("Failed to save");
+  });
+
+  it("localizes chart and table filter aria-labels in Chinese", async () => {
+    setRichUiLocale("zh");
+    await act(async () => {
+      root.render(
+        React.createElement(RichResponse, {
+          spec: {
+            version: 1,
+            nodes: [
+              {
+                type: "chart",
+                kind: "bar",
+                data: [
+                  { label: "苹果", value: 120 },
+                  { label: "香蕉", value: 85 },
+                ],
+              },
+              {
+                type: "table",
+                filterable: true,
+                columns: [{ key: "name", label: "水果" }],
+                rows: [{ name: "苹果" }],
+              },
+            ],
+          },
+        }),
+      );
+    });
+
+    expect(
+      container.querySelector('figure[aria-label="柱状图：2 项"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('input[aria-label="筛选表格"]'),
+    ).not.toBeNull();
+  });
+
+  it("scopes chart svg width rule to .ru-chart-canvas > svg so the copy icon does not stretch", () => {
+    const css = readFileSync("src/ui/rich-ui.css", "utf8");
+    expect(css).toContain(".ru-chart-canvas > svg {");
+    expect(css).not.toMatch(/\.ru-chart\s+svg\s*\{/);
+  });
+});

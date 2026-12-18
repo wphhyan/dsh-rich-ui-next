@@ -407,7 +407,7 @@ export const SortableTable = React.memo(function SortableTable({
               <input
                 type="search"
                 value={query}
-                aria-label="Filter the table"
+                aria-label={t("filterTable")}
                 placeholder={node.filterPlaceholder ?? t("filterPlaceholder")}
                 onChange={(event) => setQuery(event.target.value)}
               />

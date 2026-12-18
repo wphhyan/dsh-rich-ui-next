@@ -1,7 +1,7 @@
 # DSH 集成契约（dsh-rich-ui-next）
 
 本文记录插件与 DeepSeek Harness（DSH）之间的接口，对应当前验证目标
-**DSH 0.3.0-rc.3**（桌面端 `0.3.0-rc.3`，web/CLI 同为 0.3.0-rc.3）。
+**DSH 0.3.0-rc.4**（桌面端 `0.3.0-rc.4`；CLI/Web 同样适用 `0.3.x` 契约）。
 改适配前先读本文与 [DEVELOPMENT.md](./DEVELOPMENT.md)。
 
 ## 定位
@@ -129,7 +129,11 @@ window.__ModuleLoader__.load({
     得到右侧栏控制器（`openTab(kind, { params })`）。
   - `ctx.inject(["slots"], cb)` → `injected.get("slots")` 注册
     `sidebar.right.pane.tab` / `sidebar.right.pane.tab.title`
-    （`slots.inject(name, fn)` + `slots.register({name,key,inject}, comp)`）。
+    （`slots.inject(name, fn)` + `slots.register({name,key,inject}, comp)`），
+    以及 `plugins.row.config`（`key: "dsh-rich-ui-next#rich-ui-next"`，
+    用于 DSH 0.3 插件详情页的 `promptMode` / `validateTool` 配置表单）。
+  - `ctx.inject(["configForms"], cb)` → 可选读取 `configForms.get("rich-ui-next")`，
+    作为宿主未直接传入 `props.form` 时的实时配置表单回退。
   - `ctx.inject(["sidebarRightTabs"], cb)` → 注册实体标签类型
     `{ id, kind, keepMounted, title }`。
 - 缺任何一个都降级为页内抽屉/无右侧栏，不抛错。
@@ -176,7 +180,7 @@ window.__ModuleLoader__.load({
 ## 版本兼容
 
 - DSH 0.3.x：`systemPrompt.section` 的 provider 形式可用；
-  `tools.get(name, scope)` 按作用域过滤（目前只在 0.3.0-rc.3 实测）。
+  `tools.get(name, scope)` 按作用域过滤（已在 0.3.0-rc.3 / 0.3.0-rc.4 实测）。
   老宿主没有 `tools.get` 或尚无工具根时回退为“工具可用”。
 - DSH 0.3.0-rc.3：Chat 预设只放行 `web_search`/`web_fetch`，按上文
   作用域判断处理（实测：标准模式 1 轮 4 步含校验调用；Chat 模式 1 轮

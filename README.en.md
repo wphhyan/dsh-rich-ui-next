@@ -14,7 +14,7 @@ This project is an actively maintained fork of [kyoukisu/dsh-rich-ui](https://gi
 ## Highlights
 
 - **DSH 0.2.2-rc.1 ~ 0.3.x Compatible**: Supports DeepSeek Harness `>=0.2.2-rc.1 <0.4.0` (targeting `0.3.x`) with zero runtime npm dependencies, plugin icon, localized metadata, and typed Settings controls (`promptMode`: default / on-demand / off, `validateTool` toggle).
-- **DSH 0.3.x Chat Mode Compatible (verified on 0.3.0-rc.3)**: The prompt resolves against the session's actual tool root, so restricted modes such as Chat (which only expose web tools) never tell the model to call the hidden `rich_ui_validate` tool.
+- **DSH 0.3.x Chat Mode Compatible (verified on 0.3.0-rc.4)**: The prompt resolves against the session's actual tool root, so restricted modes such as Chat (which only expose web tools) never tell the model to call the hidden `rich_ui_validate` tool.
 - **Fast Core & Streaming**: Fast-path `evaluate()` for scalars and trusted parsed specs, `WeakMap`-cached state persistence, single-pass optimistic streaming preview, and strict Lazy-CJS / HMR style isolation.
 - **Multi-Error Validation & In-Memory Help**: `rich_ui_validate` collects up to 8 path-annotated errors per pass and supports `helpFor` lookups without reading files outside the workspace.
 - **Rich Interactive Blocks**: Searchable entity lists & right-sidebar tabs, KPI metrics, interactive charts (bar, horizontal-bar, line, area with `zeroBaseline`, donut, scatter, series toggles & one-click SVG copy), sortable/filterable/collapsible tables with Markdown & CSV copy, `accordion` & `timeline` blocks, multi-language highlighted code blocks with word-wrap toggle, click-to-zoom image lightboxes, and local calculators (`if`, `coalesce`, `clamp`, `fixed`, date comparisons).
@@ -29,7 +29,7 @@ This project is an actively maintained fork of [kyoukisu/dsh-rich-ui](https://gi
 
 Starting with DSH 0.3, the `desktop` profile is managed exclusively by the Electron app:
 
-1. Open **Settings → Plugins**
+1. Open **Plugins** in the sidebar
 2. Add plugin `dsh-rich-ui-next` (or `github:wphhyan/dsh-rich-ui-next`)
 3. Restart DeepSeek Harness if the plugin does not activate immediately
 
@@ -69,7 +69,7 @@ npm run build:plugin
 npm test
 ```
 
-See the Chinese-language [development guide](docs/DEVELOPMENT.md) for the directory map, data flow, how-to-change recipes, test map, release process and desktop upgrade steps; [DSH integration contract](docs/DSH-INTEGRATION.md) covers host/client interfaces and the DSH `0.3.0-rc.3` Chat-mode adaptation.
+See the Chinese-language [development guide](docs/DEVELOPMENT.md) for the directory map, data flow, how-to-change recipes, test map, release process and desktop upgrade steps; [DSH integration contract](docs/DSH-INTEGRATION.md) covers host/client interfaces and the DSH `0.3.0-rc.4` Chat-mode adaptation and plugin config page slot.
 
 ---
 
