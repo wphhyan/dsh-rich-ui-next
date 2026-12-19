@@ -14,8 +14,9 @@ import {
   type SettingsViewProps,
 } from "./settings-page";
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
-  true;
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe("settings-page slot & v1.0.4 regressions", () => {
   let container: HTMLDivElement;
@@ -236,6 +237,27 @@ describe("settings-page slot & v1.0.4 regressions", () => {
     expect(
       container.querySelector('input[aria-label="筛选表格"]'),
     ).not.toBeNull();
+  });
+
+  it("follows host dark theme via data-ds-dark-theme on body", async () => {
+    document.body.setAttribute("data-ds-dark-theme", "");
+    const Page = makeSettingsPage();
+    const form: ConfigPageForm = {
+      state: {
+        status: "ready",
+        value: { promptMode: "default", validateTool: true },
+        revision: 1,
+        writable: true,
+      },
+      mutate: vi.fn().mockResolvedValue(true),
+    };
+    await act(async () => {
+      root.render(React.createElement(Page, { view: "page", form }));
+    });
+    expect(container.querySelector("form")?.getAttribute("data-theme")).toBe(
+      "dark",
+    );
+    document.body.removeAttribute("data-ds-dark-theme");
   });
 
   it("scopes chart svg width rule to .ru-chart-canvas > svg so the copy icon does not stretch", () => {

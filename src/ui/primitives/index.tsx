@@ -7,6 +7,7 @@ import React, {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { t } from "../i18n";
 import "./primitives.css";
 
 const focusable =
@@ -67,7 +68,10 @@ function useViewportPlacement(
     };
     place();
     window.addEventListener("resize", schedule);
-    window.addEventListener("scroll", schedule, { capture: true, passive: true });
+    window.addEventListener("scroll", schedule, {
+      capture: true,
+      passive: true,
+    });
     viewport?.addEventListener("resize", schedule);
     viewport?.addEventListener("scroll", schedule);
     const observer =
@@ -376,12 +380,12 @@ export function ImageLightbox({
           <div className="ru-primitive-lightbox-header">
             <h2 id={titleId}>{alt}</h2>
             <button type="button" ref={closeButton} onClick={close}>
-              Close gallery
+              {t("closeGallery")}
             </button>
           </div>
           <div className="ru-primitive-lightbox-image">
             {failed ? (
-              <p role="status">Image unavailable</p>
+              <p role="status">{t("imageUnavailable")}</p>
             ) : (
               <img
                 src={src[current]}
@@ -397,7 +401,7 @@ export function ImageLightbox({
             {src.length > 1 && (
               <button
                 type="button"
-                aria-label="Previous image"
+                aria-label={t("prevImage")}
                 onClick={() =>
                   setIndex((current - 1 + src.length) % src.length)
                 }
@@ -411,7 +415,7 @@ export function ImageLightbox({
             {src.length > 1 && (
               <button
                 type="button"
-                aria-label="Next image"
+                aria-label={t("nextImage")}
                 onClick={() => setIndex((current + 1) % src.length)}
               >
                 →

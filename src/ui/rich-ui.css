@@ -461,9 +461,6 @@ body[data-ds-dark-theme] .rich-ui {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.ru-muted {
-  color: var(--ru-muted);
-}
 .ru-eyebrow {
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -2177,12 +2174,6 @@ body[data-ds-dark-theme] .ru-drawer > .ru-detail {
   font-size: 13px;
   font-weight: 550;
   color: var(--ru-ink);
-}
-.ru-detail-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 20px;
 }
 .ru-detail-body section {
   margin-top: 26px;

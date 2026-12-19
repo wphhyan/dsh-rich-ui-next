@@ -4,6 +4,8 @@ import { evaluate } from "../../core/evaluator";
 import type { ChartNode, Scalar } from "../../core/schema";
 import { t } from "../i18n";
 import { formatNumber } from "./Metrics";
+import { sameStateForNode } from "../stateDeps";
+import { useCopyFeedback } from "../useCopyFeedback";
 
 const COLORS = [
   "var(--ru-chart-1)",
@@ -90,13 +92,18 @@ function ticksFor(min: number, max: number, count = 5, zeroBaseline = true) {
   return { lo, hi, ticks };
 }
 
+const COMPACT_FORMAT = new Intl.NumberFormat("en-US", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+const TOTAL_FORMAT = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 1,
+});
+
 function compact(value: number): string {
   if (!Number.isFinite(value)) return "—";
   if (Math.abs(value) < 1000) return formatNumber(value);
-  return new Intl.NumberFormat("en-US", {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(value);
+  return COMPACT_FORMAT.format(value);
 }
 
 function readable(value: number, unit?: string): string {
@@ -148,7 +155,7 @@ function readSeries(
   };
 }
 
-export const Chart = React.memo(function Chart({
+function ChartImpl({
   node,
   state,
 }: {
@@ -157,33 +164,25 @@ export const Chart = React.memo(function Chart({
 }) {
   const shell = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const copyTimer = useRef<ReturnType<typeof setTimeout>>();
   const measured = useContainerWidth(shell);
   const gradient = useId().replace(/:/g, "");
   const [hover, setHover] = useState<number | null>(null);
-  const [copiedSvg, setCopiedSvg] = useState(false);
+  const { state: copyState, copy: copyText } = useCopyFeedback<"svg">(2000);
+  const copiedSvg = copyState === "svg";
   const [hiddenSeries, setHiddenSeries] = useState<Set<number>>(
     () => new Set(),
   );
-  useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   const copySvg = async () => {
     const svg = svgRef.current;
     if (!svg) return;
-    try {
-      const markup = svg.outerHTML.includes("xmlns=")
-        ? svg.outerHTML
-        : svg.outerHTML.replace(
-            "<svg ",
-            '<svg xmlns="http://www.w3.org/2000/svg" ',
-          );
-      await navigator.clipboard.writeText(markup);
-      setCopiedSvg(true);
-      clearTimeout(copyTimer.current);
-      copyTimer.current = setTimeout(() => setCopiedSvg(false), 2000);
-    } catch {
-      setCopiedSvg(false);
-    }
+    const markup = svg.outerHTML.includes("xmlns=")
+      ? svg.outerHTML
+      : svg.outerHTML.replace(
+          "<svg ",
+          '<svg xmlns="http://www.w3.org/2000/svg" ',
+        );
+    await copyText("svg", markup);
   };
   const W =
     measured > 0 ? Math.min(680, Math.max(280, Math.round(measured))) : 680;
@@ -391,10 +390,7 @@ export const Chart = React.memo(function Chart({
                 {categories.map((label, index) => {
                   const rowTop = hTop + index * hRowH;
                   const groupH = hRowH * 0.68;
-                  const barH = Math.max(
-                    6,
-                    groupH / Math.max(1, series.length),
-                  );
+                  const barH = Math.max(6, groupH / Math.max(1, series.length));
                   const groupStart = rowTop + (hRowH - groupH) / 2;
                   const maxChars = Math.max(6, Math.floor((hLeft - 14) / 7.5));
                   const shownLabel =
@@ -537,7 +533,9 @@ export const Chart = React.memo(function Chart({
                             )}
                             height={Math.max(0, barHeight)}
                             rx="4"
-                            fill={COLORS[(colorIndices[s] ?? s) % COLORS.length]}
+                            fill={
+                              COLORS[(colorIndices[s] ?? s) % COLORS.length]
+                            }
                             opacity={
                               safeHover === null || safeHover === index
                                 ? 1
@@ -735,7 +733,7 @@ export const Chart = React.memo(function Chart({
             <caption>{description}</caption>
             <thead>
               <tr>
-                <th>Category</th>
+                <th>{t("chartCategory")}</th>
                 {allSeries.map((entry, idx) => (
                   <th key={`${idx}:${entry.label}`}>{entry.label}</th>
                 ))}
@@ -758,7 +756,14 @@ export const Chart = React.memo(function Chart({
       </figure>
     </div>
   );
-});
+}
+
+export const Chart = React.memo(
+  ChartImpl,
+  (previous, next) =>
+    previous.node === next.node &&
+    sameStateForNode(previous.node, previous.state, next.state),
+);
 
 function Donut({
   categories,
@@ -822,7 +827,7 @@ function Donut({
         className="ru-donut-value"
         fill="var(--ru-ink)"
       >
-        {total.toLocaleString("en-US", { maximumFractionDigits: 1 })}
+        {TOTAL_FORMAT.format(total)}
       </text>
       <text textAnchor="middle" y="20" className="ru-axis">
         {unit ?? t("total")}
@@ -984,7 +989,7 @@ function Scatter({
               top: `${Math.min(84, Math.max(2, (sy(active.y) / H) * 100 - 14))}%`,
             }}
           >
-            <strong>{active.label ?? "Point"}</strong>
+            <strong>{active.label ?? t("point")}</strong>
             <span>
               {label(active.x)}
               {node.xUnit ? ` ${node.xUnit}` : ""}
@@ -1008,7 +1013,7 @@ function Scatter({
             <tr>
               <th>{node.xUnit ?? "X"}</th>
               <th>{node.unit ?? "Y"}</th>
-              <th>Label</th>
+              <th>{t("chartLabel")}</th>
             </tr>
           </thead>
           <tbody>

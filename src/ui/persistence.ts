@@ -207,7 +207,7 @@ export function savePersistedState(
       state: filtered(spec, state),
     });
     if (record.length <= MAX_RECORD) {
-      evictIfNeeded(store, key);
+      if (store.length >= MAX_STORED_ENTRIES) evictIfNeeded(store, key);
       store.setItem(key, record);
     } else {
       // Remove stale record instead of leaving outdated values behind on reload.

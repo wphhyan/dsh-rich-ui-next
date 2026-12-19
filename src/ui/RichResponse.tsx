@@ -235,22 +235,29 @@ export function RichResponse({
     noticeTimer.current = setTimeout(() => setNotice(""), 3200);
   }, []);
   useEffect(() => () => clearTimeout(noticeTimer.current), []);
-  const update = React.useCallback(
-    (key: string, value: Scalar) => {
-      setInteractiveState((prev) => {
-        const next: Record<string, Scalar> = Object.assign(
-          Object.create(null),
-          prev,
-          { [key]: value },
-        );
-        savePersistedState(spec, persistenceKey, next);
-        return next;
-      });
-    },
-    [spec, persistenceKey],
-  );
+  const pendingSave = useRef<Record<string, Scalar> | null>(null);
+  const update = React.useCallback((key: string, value: Scalar) => {
+    setInteractiveState((prev) => {
+      const next: Record<string, Scalar> = Object.assign(
+        Object.create(null),
+        prev,
+        { [key]: value },
+      );
+      pendingSave.current = next;
+      return next;
+    });
+  }, []);
+  // Persist once per committed state change, outside the state updater so
+  // StrictMode double-invocation cannot write twice. Reset clears pendingSave
+  // so defaults are never written back.
+  useEffect(() => {
+    if (preview || pendingSave.current !== interactiveState) return;
+    pendingSave.current = null;
+    savePersistedState(spec, persistenceKey, interactiveState);
+  }, [interactiveState, spec, persistenceKey, preview]);
   useEffect(() => {
     if (preview) return;
+    pendingSave.current = null;
     setInteractiveState(loadPersistedState(spec, persistenceKey, true));
     setSelected(null);
   }, [spec, persistenceKey, preview]);
@@ -285,6 +292,7 @@ export function RichResponse({
           break;
         }
         case "reset":
+          pendingSave.current = null;
           setInteractiveState(getInitialState(spec, true));
           clearPersistedState(persistenceKey);
           break;

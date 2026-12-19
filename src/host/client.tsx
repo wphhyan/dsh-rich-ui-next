@@ -17,7 +17,11 @@ import {
   type SettingsSlotRegistry,
 } from "./settings-page";
 import { hasStreamingRichHeader, parseStreamingSpec } from "./partial.ts";
-import { parseRichSpec, type RichSpec } from "../core/schema";
+import {
+  assertSafeJsonKey,
+  parseRichSpec,
+  type RichSpec,
+} from "../core/schema";
 
 export const name = "dsh-rich-ui-next";
 export const inject = ["sessions"];
@@ -61,9 +65,7 @@ export function parseFenceResult(raw: string): FenceResult {
     return { error: `Document is longer than ${maxSourceLength} characters` };
   try {
     const value: unknown = JSON.parse(raw, (key, item: unknown) => {
-      if (key === "__proto__" || key === "constructor" || key === "prototype") {
-        throw new Error("Unsafe JSON key");
-      }
+      assertSafeJsonKey(key);
       return item;
     });
     return { spec: parseRichSpec(value) };
@@ -144,9 +146,9 @@ export function fenceOwnerKey(source: HTMLElement): string | undefined {
 export function fencePersistenceKey(
   source: HTMLElement,
   sessionId?: string,
+  owner = fenceOwnerKey(source),
 ): string | undefined {
   if (!sessionId) return undefined;
-  const owner = fenceOwnerKey(source);
   if (owner) {
     const [anchor, ordinal] = owner.split("\u0000");
     return JSON.stringify(["rich-ui", sessionId, anchor, Number(ordinal)]);
@@ -257,12 +259,16 @@ function looksLikeSpec(raw: string): boolean {
 }
 
 function streamingSignature(spec: RichSpec): string {
-  return JSON.stringify([
+  // Completed nodes never change while a later node streams, so only the last
+  // completed node plus the counts can change between tokens. This avoids
+  // serializing the whole document on every animation frame.
+  const last = spec.nodes[spec.nodes.length - 1];
+  return [
     spec.title ?? "",
     spec.entities?.length ?? 0,
     spec.nodes.length,
-    spec.nodes,
-  ]);
+    last === undefined ? "" : JSON.stringify(last),
+  ].join("\u0000");
 }
 
 /** Captures the session when the fence mounts, never at the later click. */
@@ -406,8 +412,7 @@ export function installDomRenderer(
         continue;
       }
       const mode: Mount["mode"] = spec ? "rich" : "diagnostic";
-      const nextSig =
-        streaming && spec ? streamingSignature(spec) : undefined;
+      const nextSig = streaming && spec ? streamingSignature(spec) : undefined;
       // While streaming, skip redundant React re-renders if no new node closed.
       if (
         mount &&
@@ -445,7 +450,7 @@ export function installDomRenderer(
                 // Actions and durable state begin only once the block is complete.
                 persistenceKey: streaming
                   ? undefined
-                  : fencePersistenceKey(source, sessionId),
+                  : fencePersistenceKey(source, sessionId, owner),
                 onAction: streaming ? undefined : actionHandler(ctx, sessionId),
                 onOpenEntity: streaming
                   ? undefined
@@ -568,8 +573,7 @@ export function apply(ctx: ClientContext): () => void {
   try {
     seatConfigForms = ctx.inject?.(["configForms"], (injected) => {
       const forms = injected.get("configForms") as
-        | { get?(namespace: string): LiveConfigForm | undefined }
-        | undefined;
+        { get?(namespace: string): LiveConfigForm | undefined } | undefined;
       services.configForm = forms?.get?.(SETTINGS_NAMESPACE);
       return () => {
         services.configForm = undefined;

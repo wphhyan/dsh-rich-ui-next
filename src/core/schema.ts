@@ -646,6 +646,10 @@ const fail = (message: string): never => {
   throw new RichValidationError(message);
 };
 const forbidden = new Set(["__proto__", "prototype", "constructor"]);
+/** JSON reviver guard shared by every external document parser. */
+export function assertSafeJsonKey(key: string): void {
+  if (forbidden.has(key)) throw new Error("Unsafe JSON key");
+}
 /** Every tone the icon node accepts; kept as one list so enums cannot drift. */
 const TONES = [
   "default",
@@ -929,9 +933,7 @@ function validateClonedExpr(input: unknown, basePath = "$"): void {
     }
     fields(o, ["op", "args"], [], path);
     if (typeof o.op !== "string" || !Object.hasOwn(OP_ARITY, o.op))
-      fail(
-        `${path}.op: Unknown expression operation ${JSON.stringify(o.op)}`,
-      );
+      fail(`${path}.op: Unknown expression operation ${JSON.stringify(o.op)}`);
     const [min, max] = OP_ARITY[o.op as ExprOp];
     if (!Array.isArray(o.args) || o.args.length < min || o.args.length > max)
       fail(
@@ -1004,8 +1006,14 @@ const NODE_TYPE_HINTS: Record<string, string> = {
 /** Parse untrusted input; never silently accepts unknown fields. Does not execute actions. */
 export function parseRichSpec(input: unknown): RichSpec {
   const root = obj(jsonClone(input), "$");
-  fields(root, ["version", "nodes"], ["title", "entities", "initialState"], "$");
-  if (root.version !== 1) fail("$.version: Unsupported spec version (expected 1)");
+  fields(
+    root,
+    ["version", "nodes"],
+    ["title", "entities", "initialState"],
+    "$",
+  );
+  if (root.version !== 1)
+    fail("$.version: Unsupported spec version (expected 1)");
   if (root.title !== undefined) str(root.title, "$.title");
   const entityIds = new Set<string>();
   const refs: Array<{ id: string; path: string }> = [];
@@ -1056,7 +1064,11 @@ export function parseRichSpec(input: unknown): RichSpec {
           if (e[k] !== undefined) str(e[k], `${ep}.${k}`);
         if (e.image !== undefined) url(e.image, `${ep}.image`);
         if (e.images !== undefined)
-          arr(e.images, (img, idx) => galleryImage(img, `${ep}.images[${idx}]`), `${ep}.images`);
+          arr(
+            e.images,
+            (img, idx) => galleryImage(img, `${ep}.images[${idx}]`),
+            `${ep}.images`,
+          );
         if (e.facts !== undefined)
           arr(
             e.facts,
@@ -1107,7 +1119,11 @@ export function parseRichSpec(input: unknown): RichSpec {
             );
         }
         if (e.thumbShape !== undefined)
-          choice(e.thumbShape, ["poster", "square", "landscape"], `${ep}.thumbShape`);
+          choice(
+            e.thumbShape,
+            ["poster", "square", "landscape"],
+            `${ep}.thumbShape`,
+          );
         if (e.galleryLayout !== undefined)
           choice(e.galleryLayout, ["paired", "single"], `${ep}.galleryLayout`);
         if (e.related !== undefined)
@@ -1267,8 +1283,7 @@ export function parseRichSpec(input: unknown): RichSpec {
         );
         str(o.label, `${path}.label`);
         validateClonedExpr(o.value, `${path}.value`);
-        if (o.delta !== undefined)
-          validateClonedExpr(o.delta, `${path}.delta`);
+        if (o.delta !== undefined) validateClonedExpr(o.delta, `${path}.delta`);
         for (const k of ["deltaLabel", "hint"])
           if (o[k] !== undefined) str(o[k], `${path}.${k}`);
         if (o.tone !== undefined)
@@ -1277,8 +1292,7 @@ export function parseRichSpec(input: unknown): RichSpec {
             ["success", "warning", "danger", "accent"],
             `${path}.tone`,
           );
-        if (o.icon !== undefined)
-          iconName(o.icon, `${path}.icon`, "stat icon");
+        if (o.icon !== undefined) iconName(o.icon, `${path}.icon`, "stat icon");
         break;
       case "progress":
         check(["value"], ["max", "label", "tone", "showValue"]);
@@ -1423,10 +1437,7 @@ export function parseRichSpec(input: unknown): RichSpec {
         break;
       }
       case "entity-list": {
-        check(
-          ["entityIds"],
-          ["layout", "searchable", "searchPlaceholder"],
-        );
+        check(["entityIds"], ["layout", "searchable", "searchPlaceholder"]);
         if (!Array.isArray(o.entityIds) || o.entityIds.length === 0)
           fail(`${path}.entityIds: Entity list cannot be empty`);
         arr(
@@ -1447,7 +1458,9 @@ export function parseRichSpec(input: unknown): RichSpec {
         if (o.searchPlaceholder !== undefined) {
           str(o.searchPlaceholder, `${path}.searchPlaceholder`);
           if (o.searchable !== true)
-            fail(`${path}.searchPlaceholder: searchPlaceholder needs searchable`);
+            fail(
+              `${path}.searchPlaceholder: searchPlaceholder needs searchable`,
+            );
         }
         break;
       }
@@ -1473,7 +1486,9 @@ export function parseRichSpec(input: unknown): RichSpec {
             );
             ident(item.id, `${ap}.id`);
             if (ids.has(item.id as string))
-              fail(`${ap}.id: Duplicate accordion item id "${item.id as string}"`);
+              fail(
+                `${ap}.id: Duplicate accordion item id "${item.id as string}"`,
+              );
             ids.add(item.id as string);
             str(item.title, `${ap}.title`);
             if (item.subtitle !== undefined)
@@ -1514,7 +1529,9 @@ export function parseRichSpec(input: unknown): RichSpec {
             );
             ident(item.id, `${tp}.id`);
             if (ids.has(item.id as string))
-              fail(`${tp}.id: Duplicate timeline item id "${item.id as string}"`);
+              fail(
+                `${tp}.id: Duplicate timeline item id "${item.id as string}"`,
+              );
             ids.add(item.id as string);
             str(item.time, `${tp}.time`);
             str(item.title, `${tp}.title`);
@@ -1601,7 +1618,8 @@ export function parseRichSpec(input: unknown): RichSpec {
             fields(p, ["label", "value"], [], op);
             str(p.label, `${op}.label`);
             scalar(p.value, `${op}.value`);
-            if (p.value === null) fail(`${op}.value: Option value cannot be null`);
+            if (p.value === null)
+              fail(`${op}.value: Option value cannot be null`);
             const keySig = scalarKey(p.value as Scalar);
             if (seenValues.has(keySig))
               fail(`${op}.value: Duplicate option value`);
@@ -1624,7 +1642,12 @@ export function parseRichSpec(input: unknown): RichSpec {
         if ((o.min as number) >= (o.max as number))
           fail(`${path}: Invalid slider range (min must be < max)`);
         if (o.step !== undefined)
-          num(o.step, 1e-9, (o.max as number) - (o.min as number), `${path}.step`);
+          num(
+            o.step,
+            1e-9,
+            (o.max as number) - (o.min as number),
+            `${path}.step`,
+          );
         controls.push({
           key: o.stateKey as string,
           kind: "number",
@@ -1745,7 +1768,11 @@ export function parseRichSpec(input: unknown): RichSpec {
               for (const [label, tone] of entries) {
                 if (label.length === 0 || label.length > 64)
                   fail(`${cp}.tones: Invalid tone label`);
-                choice(tone, BRIGHT_TONES, `${cp}.tones[${JSON.stringify(label)}]`);
+                choice(
+                  tone,
+                  BRIGHT_TONES,
+                  `${cp}.tones[${JSON.stringify(label)}]`,
+                );
               }
             }
             if (keys.has(p.key as string))
@@ -1774,7 +1801,9 @@ export function parseRichSpec(input: unknown): RichSpec {
         if (o.filterPlaceholder !== undefined) {
           str(o.filterPlaceholder, `${path}.filterPlaceholder`);
           if (o.filterable !== true)
-            fail(`${path}.filterPlaceholder: filterPlaceholder needs filterable`);
+            fail(
+              `${path}.filterPlaceholder: filterPlaceholder needs filterable`,
+            );
         }
         if (o.caption !== undefined) str(o.caption, `${path}.caption`);
         if (o.empty !== undefined) str(o.empty, `${path}.empty`);
@@ -1803,7 +1832,9 @@ export function parseRichSpec(input: unknown): RichSpec {
           if (typeof o.zeroBaseline !== "boolean")
             fail(`${path}.zeroBaseline: Expected boolean`);
           if (o.kind !== "line" && o.kind !== "area")
-            fail(`${path}.zeroBaseline: zeroBaseline requires kind: line or area`);
+            fail(
+              `${path}.zeroBaseline: zeroBaseline requires kind: line or area`,
+            );
         }
         if (o.kind === "scatter") {
           if (
@@ -1946,18 +1977,18 @@ export function parseRichSpec(input: unknown): RichSpec {
     for (const control of controls) {
       if (!Object.hasOwn(state, control.key)) continue;
       if (!stateValueFits(domainOfControl(control), state[control.key]!))
-        fail(`$.initialState.${control.key}: Invalid initial value for "${control.key}"`);
+        fail(
+          `$.initialState.${control.key}: Invalid initial value for "${control.key}"`,
+        );
     }
   }
   for (const ref of refs)
-    if (!entityIds.has(ref.id))
-      fail(`${ref.path}: Unknown entity: ${ref.id}`);
+    if (!entityIds.has(ref.id)) fail(`${ref.path}: Unknown entity: ${ref.id}`);
   return root as unknown as RichSpec;
 }
 
 export type ValidationOutcome =
-  | { valid: true; spec: RichSpec }
-  | { valid: false; errors: string[] };
+  { valid: true; spec: RichSpec } | { valid: false; errors: string[] };
 
 /**
  * Multi-error validation wrapper for `rich_ui_validate`.
@@ -2009,7 +2040,8 @@ export function validateRichSpec(
       version: 1,
       entities: validEntities,
     };
-    if (raw.initialState !== undefined) baseProbe.initialState = raw.initialState;
+    if (raw.initialState !== undefined)
+      baseProbe.initialState = raw.initialState;
     raw.nodes.forEach((nodeItem, idx) => {
       if (errors.length >= maxErrors) return;
       try {

@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React from "react";
 import { AlertTriangle, Check, Copy } from "lucide-react";
 import { detectLocale, t } from "./i18n";
+import { useCopyFeedback } from "./useCopyFeedback";
 
 export interface DiagnosticProps {
   /** Validator message; plain text, never HTML. */
@@ -48,7 +49,9 @@ export function explain(error: string): string {
       : "Value is not in the allowed set.";
   if (/^Number out of bounds/.test(core))
     return zh ? "数值超出允许范围。" : "Number is out of range.";
-  return zh ? "文档不符合 Schema 规范。" : "Document does not match the schema.";
+  return zh
+    ? "文档不符合 Schema 规范。"
+    : "Document does not match the schema.";
 }
 
 /**
@@ -57,25 +60,17 @@ export function explain(error: string): string {
  * nothing is repaired or executed silently.
  */
 export function Diagnostic({ error, source }: DiagnosticProps) {
-  const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
-  const timer = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(
-        `rich-ui error: ${error}\n\n${source}`,
-      );
-      setCopied("done");
-    } catch {
-      setCopied("failed");
-    }
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied("idle"), 2200);
-  };
+  const { state: copyState, copy: copyText } = useCopyFeedback<"diag">(2200);
+  const copied =
+    copyState === "diag" ? "done" : copyState === "failed" ? "failed" : "idle";
+  const copy = () =>
+    void copyText("diag", `rich-ui error: ${error}\n\n${source}`);
   const visible =
-    source.length > SHOWN ? `${source.slice(0, SHOWN)}\n…truncated` : source;
+    source.length > SHOWN
+      ? `${source.slice(0, SHOWN)}\n…${t("truncated")}`
+      : source;
   return (
-    <section className="rich-ui ru-diagnostic" aria-label="rich-ui error">
+    <section className="rich-ui ru-diagnostic" aria-label={t("diagRegion")}>
       <header className="ru-diagnostic-head">
         <AlertTriangle size={18} aria-hidden="true" />
         <div>
@@ -85,7 +80,7 @@ export function Diagnostic({ error, source }: DiagnosticProps) {
       </header>
       <p className="ru-diagnostic-summary">{explain(error)}</p>
       <p className="ru-diagnostic-error">
-        <span>Schema:</span> {error}
+        <span>{t("diagSchema")}</span> {error}
       </p>
       <div className="ru-diagnostic-actions">
         <button type="button" className="ru-button" onClick={() => void copy()}>

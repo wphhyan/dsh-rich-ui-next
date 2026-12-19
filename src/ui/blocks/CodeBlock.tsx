@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { AlertCircle, Check, Code2, Copy } from "lucide-react";
 import { t } from "../i18n";
+import { useCopyFeedback } from "../useCopyFeedback";
 
 interface Token {
   text: string;
@@ -66,29 +67,40 @@ const KEYWORDS: Record<string, Set<string>> = {
   css: new Set(),
 };
 
-const ALIASES: Record<string, string> = {
-  javascript: "js",
-  jsx: "js",
-  typescript: "ts",
-  tsx: "ts",
-  golang: "go",
-  py: "python",
-  sh: "bash",
-  shell: "bash",
-  zsh: "bash",
-  postgres: "sql",
-  postgresql: "sql",
-  mysql: "sql",
-  sqlite: "sql",
-  rs: "rust",
-  c: "cpp",
-  "c++": "cpp",
-  cxx: "cpp",
-  yml: "yaml",
-  html: "plain",
-  xml: "plain",
-  text: "plain",
-  plaintext: "plain",
+const LANGUAGES: Record<string, { id: string; label: string }> = {
+  js: { id: "js", label: "JavaScript" },
+  javascript: { id: "js", label: "JavaScript" },
+  jsx: { id: "js", label: "JSX" },
+  ts: { id: "ts", label: "TypeScript" },
+  typescript: { id: "ts", label: "TypeScript" },
+  tsx: { id: "ts", label: "TSX" },
+  json: { id: "json", label: "JSON" },
+  go: { id: "go", label: "Go" },
+  golang: { id: "go", label: "Go" },
+  python: { id: "python", label: "Python" },
+  py: { id: "python", label: "Python" },
+  bash: { id: "bash", label: "Shell" },
+  sh: { id: "bash", label: "Shell" },
+  shell: { id: "bash", label: "Shell" },
+  zsh: { id: "bash", label: "Shell" },
+  sql: { id: "sql", label: "SQL" },
+  postgres: { id: "sql", label: "PostgreSQL" },
+  postgresql: { id: "sql", label: "PostgreSQL" },
+  mysql: { id: "sql", label: "MySQL" },
+  sqlite: { id: "sql", label: "SQLite" },
+  rust: { id: "rust", label: "Rust" },
+  rs: { id: "rust", label: "Rust" },
+  java: { id: "java", label: "Java" },
+  c: { id: "cpp", label: "C" },
+  cpp: { id: "cpp", label: "C++" },
+  "c++": { id: "cpp", label: "C++" },
+  css: { id: "css", label: "CSS" },
+  html: { id: "plain", label: "HTML" },
+  xml: { id: "plain", label: "XML" },
+  yaml: { id: "yaml", label: "YAML" },
+  yml: { id: "yaml", label: "YAML" },
+  text: { id: "plain", label: "text" },
+  plaintext: { id: "plain", label: "plaintext" },
 };
 
 const LITERALS = new Set([
@@ -138,7 +150,8 @@ function patternFor(lang: string): RegExp {
 }
 
 export function tokenize(code: string, language: string): Token[] {
-  const lang = ALIASES[language.toLowerCase()] ?? language.toLowerCase();
+  const languageKey = language.toLowerCase();
+  const lang = LANGUAGES[languageKey]?.id ?? languageKey;
   if (lang === "plain") return [{ text: code }];
   const keywords = KEYWORDS[lang] ?? new Set<string>();
   const caseInsensitive = lang === "sql";
@@ -168,7 +181,8 @@ export function tokenize(code: string, language: string): Token[] {
     } else tokens.push({ text });
   }
   if (last < code.length) tokens.push({ text: code.slice(last) });
-  const isBlank = (token: Token) => token.kind === undefined && !token.text.trim();
+  const isBlank = (token: Token) =>
+    token.kind === undefined && !token.text.trim();
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]!;
     if (token.kind !== undefined) continue;
@@ -198,40 +212,6 @@ function splitLines(tokens: Token[]): Token[][] {
   return lines;
 }
 
-const LABELS: Record<string, string> = {
-  js: "JavaScript",
-  javascript: "JavaScript",
-  jsx: "JSX",
-  ts: "TypeScript",
-  typescript: "TypeScript",
-  tsx: "TSX",
-  json: "JSON",
-  go: "Go",
-  golang: "Go",
-  python: "Python",
-  py: "Python",
-  bash: "Shell",
-  sh: "Shell",
-  shell: "Shell",
-  zsh: "Shell",
-  sql: "SQL",
-  postgres: "PostgreSQL",
-  postgresql: "PostgreSQL",
-  mysql: "MySQL",
-  sqlite: "SQLite",
-  rust: "Rust",
-  rs: "Rust",
-  java: "Java",
-  c: "C",
-  cpp: "C++",
-  "c++": "C++",
-  css: "CSS",
-  html: "HTML",
-  xml: "XML",
-  yaml: "YAML",
-  yml: "YAML",
-};
-
 export const CodeBlock = React.memo(function CodeBlock({
   code,
   language,
@@ -243,27 +223,19 @@ export const CodeBlock = React.memo(function CodeBlock({
   title?: string;
   lineNumbers?: boolean;
 }) {
-  const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
+  const { state: copyState, copy: copyText } = useCopyFeedback<"code">(2200);
+  const copied =
+    copyState === "code" ? "done" : copyState === "failed" ? "failed" : "idle";
   const [wrapped, setWrapped] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
   const languageKey = (language ?? "").toLowerCase();
-  const label = LABELS[languageKey] ?? (language ? language : t("code"));
+  const label =
+    LANGUAGES[languageKey]?.label ?? (language ? language : t("code"));
   const lines = useMemo(
     () => splitLines(tokenize(code, languageKey)),
     [code, languageKey],
   );
   const gutter = lineNumbers ?? lines.length > 12;
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied("done");
-    } catch {
-      setCopied("failed");
-    }
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied("idle"), 2200);
-  };
+  const copy = () => void copyText("code", code);
   return (
     <figure className={`ru-code${wrapped ? " ru-code-wrap" : ""}`}>
       <figcaption className="ru-code-head">
@@ -280,9 +252,7 @@ export const CodeBlock = React.memo(function CodeBlock({
           aria-label={wrapped ? t("wrapOff") : t("wrapOn")}
           title={wrapped ? t("wrapOff") : t("wrapOn")}
         >
-          <span className="ru-code-action-label">
-            {wrapped ? "↩" : "→"}
-          </span>
+          <span className="ru-code-action-label">{wrapped ? "↩" : "→"}</span>
         </button>
         <button
           type="button"

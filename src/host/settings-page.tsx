@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { t } from "../ui/i18n";
 import { releaseHandle, type Disposable } from "./entity-tab";
+import { themeOf } from "../ui/theme";
 
 export const SETTINGS_SLOT_NAME = "plugins.row.config";
 export const SETTINGS_NAMESPACE = "rich-ui-next";
@@ -9,7 +10,11 @@ export const SETTINGS_SLOT_KEY = `dsh-rich-ui-next#${SETTINGS_NAMESPACE}`;
 type PromptMode = "default" | "on-demand" | "off";
 
 export type ConfigPathOp =
-  | { readonly op: "set"; readonly path: readonly string[]; readonly value: unknown }
+  | {
+      readonly op: "set";
+      readonly path: readonly string[];
+      readonly value: unknown;
+    }
   | { readonly op: "unset"; readonly path: readonly string[] };
 
 export interface ConfigFormSnapshot {
@@ -53,7 +58,9 @@ export interface SettingsPageHandle {
   dispose(): void;
 }
 
-function readPromptMode(value: Record<string, unknown> | undefined): PromptMode {
+function readPromptMode(
+  value: Record<string, unknown> | undefined,
+): PromptMode {
   const raw = value?.promptMode;
   if (raw === "on-demand" || raw === "off") return raw;
   return "default";
@@ -64,14 +71,28 @@ function readValidateTool(value: Record<string, unknown> | undefined): boolean {
   return typeof raw === "boolean" ? raw : true;
 }
 
-function isHostDark(): boolean {
-  if (typeof document === "undefined") return false;
-  const root = document.documentElement;
-  if (!root) return false;
-  const attr = root.getAttribute("data-theme")?.toLowerCase();
-  if (attr === "dark") return true;
-  if (attr === "light") return false;
-  return root.classList?.contains("dark") ?? false;
+/** Follow the same host-theme signals as the entity drawer, including
+ * data-ds-dark-theme and theme classes on ancestors of <body>. */
+function useHostTheme(): string | undefined {
+  const [theme, setTheme] = useState<string>();
+  useEffect(() => {
+    if (typeof document === "undefined" || !document.body) return;
+    const sync = () => {
+      const next = themeOf(document.body);
+      setTheme(next === "dark" ? "dark" : undefined);
+    };
+    sync();
+    const observer = new MutationObserver(sync);
+    for (const element of [document.documentElement, document.body]) {
+      if (!element) continue;
+      observer.observe(element, {
+        attributes: true,
+        attributeFilter: ["data-theme", "data-ds-dark-theme", "class"],
+      });
+    }
+    return () => observer.disconnect();
+  }, []);
+  return theme;
 }
 
 export function makeSettingsPage(
@@ -133,7 +154,7 @@ export function makeSettingsPage(
       }
     }, [acceptedMode, acceptedValidate, snapshot?.revision, dirty]);
 
-    const theme = isHostDark() ? "dark" : undefined;
+    const theme = useHostTheme();
 
     if (!form || !snapshot || snapshot.status === "unavailable") {
       return (

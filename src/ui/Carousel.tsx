@@ -13,7 +13,8 @@ export function Carousel({ children }: { children: React.ReactNode }) {
       const overflow = track.scrollWidth - track.clientWidth > 2;
       const atStart = track.scrollLeft <= 1;
       const atEnd =
-        !overflow || track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
+        !overflow ||
+        track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
       setEdges((prev) =>
         prev.atStart === atStart && prev.atEnd === atEnd
           ? prev
@@ -70,7 +71,7 @@ export function Carousel({ children }: { children: React.ReactNode }) {
         ref={ref}
         className="ru-carousel-track"
         tabIndex={0}
-        aria-label="Card collection"
+        aria-label={t("cardCollection")}
       >
         {children}
       </div>

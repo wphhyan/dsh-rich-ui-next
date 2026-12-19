@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  assertSafeJsonKey,
   parseRichSpec,
   validateRichSpec,
   type RichSpec,
@@ -61,7 +62,9 @@ function buildConfigSchema(): unknown {
           z.const("default").description("默认智能启用（推荐）"),
           z
             .const("on-demand")
-            .description("按需触发（仅在要求卡片/看板/对比时使用，节省 Token）"),
+            .description(
+              "按需触发（仅在要求卡片/看板/对比时使用，节省 Token）",
+            ),
           z
             .const("off")
             .description("关闭提示词注入（仅保留客户端渲染器，零额外 Token）"),
@@ -175,8 +178,7 @@ function parseJsonString(document: string): unknown {
   let value: unknown;
   try {
     value = JSON.parse(document, (key, item: unknown) => {
-      if (key === "__proto__" || key === "constructor" || key === "prototype")
-        throw new Error("Unsafe JSON key");
+      assertSafeJsonKey(key);
       return item;
     });
   } catch (error) {
@@ -365,10 +367,17 @@ export function buildSection(
   return [lead, body, refs, toolLine].join("\n\n");
 }
 
-function readOption<T>(config: PluginConfig | undefined, key: keyof PluginConfig, fallback: T): T {
+function readOption<T>(
+  config: PluginConfig | undefined,
+  key: keyof PluginConfig,
+  fallback: T,
+): T {
   const raw = config?.[key] as unknown;
   const val =
-    typeof raw === "object" && raw !== null && "get" in raw && typeof (raw as { get?: unknown }).get === "function"
+    typeof raw === "object" &&
+    raw !== null &&
+    "get" in raw &&
+    typeof (raw as { get?: unknown }).get === "function"
       ? (raw as { get: () => unknown }).get()
       : raw;
   return (val === undefined ? fallback : val) as T;

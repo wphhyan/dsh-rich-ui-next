@@ -6,7 +6,12 @@
  * an unresolved entity reference simply stops the prefix, so the reader can
  * show finished components while the model is still writing.
  */
-import { parseRichSpec, type RichNode, type RichSpec } from "../core/schema.ts";
+import {
+  assertSafeJsonKey,
+  parseRichSpec,
+  type RichNode,
+  type RichSpec,
+} from "../core/schema.ts";
 
 interface Scan {
   version?: unknown;
@@ -21,8 +26,7 @@ interface Scan {
 }
 
 function safeReviver(key: string, value: unknown): unknown {
-  if (key === "__proto__" || key === "constructor" || key === "prototype")
-    throw new Error("Unsafe JSON key");
+  assertSafeJsonKey(key);
   return value;
 }
 

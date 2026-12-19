@@ -12,10 +12,12 @@ import type { Scalar, TableColumn, TableNode, Tone } from "../../core/schema";
 import { evaluate } from "../../core/evaluator";
 import { localeTag, t } from "../i18n";
 import { formatNumber } from "./Metrics";
+import { sameStateForNode } from "../stateDeps";
+import { useCopyFeedback } from "../useCopyFeedback";
 
 type CellTone = Exclude<Tone, "default">;
 type Cell = { value: Scalar; text: string; tone?: CellTone };
-type IndexedRow = { id: number; cells: Cell[] };
+type IndexedRow = { id: number; cells: Cell[]; haystack: string };
 
 const ROW_COLLAPSE_LIMIT = 50;
 
@@ -38,6 +40,16 @@ function display(column: TableColumn, value: Scalar): Cell {
   return { value, text, tone: column.tones?.[String(value)] };
 }
 
+const COLLATORS = new Map<string, Intl.Collator>();
+function collatorFor(loc: string): Intl.Collator {
+  let collator = COLLATORS.get(loc);
+  if (!collator) {
+    collator = new Intl.Collator(loc, { numeric: true });
+    COLLATORS.set(loc, collator);
+  }
+  return collator;
+}
+
 function compare(left: Scalar, right: Scalar, loc: string): number {
   const emptyLeft = left === null || left === "";
   const emptyRight = right === null || right === "";
@@ -48,7 +60,7 @@ function compare(left: Scalar, right: Scalar, loc: string): number {
     return left - right;
   if (typeof left === "boolean" || typeof right === "boolean")
     return Number(left) - Number(right);
-  return String(left).localeCompare(String(right), loc, { numeric: true });
+  return collatorFor(loc).compare(String(left), String(right));
 }
 
 function csvCell(value: string): string {
@@ -143,7 +155,7 @@ function TableFrame({
   );
 }
 
-export const SortableTable = React.memo(function SortableTable({
+function SortableTableImpl({
   node,
   state,
 }: {
@@ -153,16 +165,15 @@ export const SortableTable = React.memo(function SortableTable({
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
-  const [copiedKind, setCopiedKind] = useState<"csv" | "md" | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const { state: copiedKind, copy: copyText } = useCopyFeedback<"csv" | "md">(
+    2000,
+  );
 
   const loc = localeTag();
   const rows = useMemo<IndexedRow[]>(
     () =>
-      node.rows.map((row, id) => ({
-        id,
-        cells: node.columns.map((column) => {
+      node.rows.map((row, id) => {
+        const cells = node.columns.map((column) => {
           const expr = row[column.key];
           if (expr === undefined) return { value: null, text: "—" };
           try {
@@ -170,18 +181,22 @@ export const SortableTable = React.memo(function SortableTable({
           } catch {
             return { value: null, text: "—" };
           }
-        }),
-      })),
-    [node, state],
+        });
+        return {
+          id,
+          cells,
+          haystack: cells
+            .map((cell) => cell.text)
+            .join("\n")
+            .toLocaleLowerCase(loc),
+        };
+      }),
+    [node, state, loc],
   );
   const visible = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase(loc);
     const filtered = needle
-      ? rows.filter((row) =>
-          row.cells.some((cell) =>
-            cell.text.toLocaleLowerCase(loc).includes(needle),
-          ),
-        )
+      ? rows.filter((row) => row.haystack.includes(needle))
       : rows;
     if (!sort) return filtered;
     const index = node.columns.findIndex((column) => column.key === sort.key);
@@ -215,18 +230,11 @@ export const SortableTable = React.memo(function SortableTable({
       : visible;
 
   const copyExport = async (kind: "csv" | "md") => {
-    try {
-      const payload =
-        kind === "csv"
-          ? formatTableCsv(node.columns, visible)
-          : formatTableMarkdown(node.columns, visible);
-      await navigator.clipboard.writeText(payload);
-      setCopiedKind(kind);
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => setCopiedKind(null), 2000);
-    } catch {
-      setCopiedKind(null);
-    }
+    const payload =
+      kind === "csv"
+        ? formatTableCsv(node.columns, visible)
+        : formatTableMarkdown(node.columns, visible);
+    await copyText(kind, payload);
   };
 
   const table = (
@@ -445,4 +453,11 @@ export const SortableTable = React.memo(function SortableTable({
       )}
     </div>
   );
-});
+}
+
+export const SortableTable = React.memo(
+  SortableTableImpl,
+  (previous, next) =>
+    previous.node === next.node &&
+    sameStateForNode(previous.node, previous.state, next.state),
+);
