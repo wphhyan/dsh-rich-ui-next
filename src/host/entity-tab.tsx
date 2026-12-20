@@ -13,10 +13,7 @@ const ENTITY_FALLBACK_PREFIX = "dsh-rich-ui:entity-tab:v1";
 const ENTITY_FALLBACK_LIMIT = 200_000;
 
 export type Disposable =
-  | (() => void)
-  | { dispose?: () => void }
-  | undefined
-  | void;
+  (() => void) | { dispose?: () => void } | undefined | void;
 
 export function releaseHandle(handle: Disposable, label?: string): void {
   try {

@@ -2,9 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 
-const pkg = JSON.parse(
-  readFileSync(resolve("package.json"), "utf8"),
-) as { name: string };
+const pkg = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as {
+  name: string;
+};
 const id = pkg.name;
 
 /**

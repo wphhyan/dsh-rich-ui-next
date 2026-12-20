@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { apply, buildSection, buildValidateTool } from "./index";
+import {
+  apply,
+  buildConfigSchema,
+  buildSection,
+  buildValidateTool,
+} from "./index";
 import { parseRichSpec } from "../core/schema";
 
 const valid = JSON.stringify({
@@ -177,5 +182,67 @@ describe("rich_ui_validate host tool", () => {
     const section = buildSection();
     expect(section).toContain("rich_ui_validate");
     expect(section).not.toContain("No rich-ui validation tool is installed");
+  });
+});
+
+describe("buildConfigSchema resolution", () => {
+  const makeFakeSchemastery = () => {
+    const node = (kind: string, value?: unknown) => ({
+      kind,
+      value,
+      default(v: unknown) {
+        return { ...this, defaultValue: v };
+      },
+      description(d: string) {
+        return { ...this, descriptionText: d };
+      },
+    });
+    return {
+      object: (shape: Record<string, unknown>) => ({ type: "object", shape }),
+      union: (items: unknown[]) => node("union", items),
+      const: (v: unknown) => node("const", v),
+      boolean: () => node("boolean"),
+    };
+  };
+
+  it("prefers DSH_INSTALL_DIR when available and falls back to default resolution", () => {
+    const fake = makeFakeSchemastery();
+    const resolve = vi.fn(
+      (_id: string, opts?: { paths?: string[] }): string => {
+        if (opts?.paths) throw new Error("missing in DSH_INSTALL_DIR");
+        return "/default/schemastery.cjs";
+      },
+    );
+    const loader = Object.assign((_id: string) => fake, { resolve });
+    const schema = buildConfigSchema({
+      installDir: "/custom/dsh",
+      loader,
+    }) as { type: string; shape: Record<string, unknown> };
+    expect(resolve).toHaveBeenNthCalledWith(1, "@deepseek-ai/schemastery", {
+      paths: ["/custom/dsh"],
+    });
+    expect(resolve).toHaveBeenNthCalledWith(
+      2,
+      "@deepseek-ai/schemastery",
+      undefined,
+    );
+    expect(schema?.type).toBe("object");
+    expect(Object.keys(schema.shape)).toEqual(["promptMode", "validateTool"]);
+  });
+
+  it("returns undefined when resolution fails or the module shape is invalid", () => {
+    const missing = Object.assign(() => ({}), {
+      resolve: () => {
+        throw new Error("not found");
+      },
+    });
+    expect(
+      buildConfigSchema({ installDir: "/missing", loader: missing }),
+    ).toBeUndefined();
+
+    const invalid = Object.assign(() => ({ default: {} }), {
+      resolve: () => "/bad/schemastery.cjs",
+    });
+    expect(buildConfigSchema({ loader: invalid })).toBeUndefined();
   });
 });

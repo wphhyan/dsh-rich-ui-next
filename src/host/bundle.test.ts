@@ -27,8 +27,9 @@ describe.skipIf(!existsSync("lib/host/client.js"))(
           const match = /style\[data-plugin="([^"]+)"\]/.exec(selector);
           if (!match) return null;
           return (
-            styles.find((s) => !s.removed && s.attrs["data-plugin"] === match[1]) ??
-            null
+            styles.find(
+              (s) => !s.removed && s.attrs["data-plugin"] === match[1],
+            ) ?? null
           );
         },
         createElement: () => {

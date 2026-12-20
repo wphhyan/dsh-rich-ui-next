@@ -262,5 +262,4 @@ describe("ImageLightbox", () => {
     expect(second).toBe(first);
     expect(second.getAttribute("src")).toBe("https://example.org/b.png");
   });
-
 });

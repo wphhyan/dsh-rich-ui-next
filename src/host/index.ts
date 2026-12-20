@@ -30,20 +30,38 @@ function releaseDisposable(handle: Disposable): void {
   }
 }
 
+interface SchemasteryLoader {
+  (id: string): unknown;
+  resolve(id: string, options?: { paths?: string[] }): string;
+}
+
 /**
  * Load `@deepseek-ai/schemastery` when running inside DSH 0.3 so settings UI
- * renders typed controls. Gracefully returns undefined in standalone tests.
+ * renders typed controls. Prefers `DSH_INSTALL_DIR` when available and falls
+ * back to default module resolution so a partial/custom install dir never hides
+ * the schema. Gracefully returns undefined in standalone tests.
  */
-function buildConfigSchema(): unknown {
+export function buildConfigSchema(options?: {
+  installDir?: string;
+  loader?: SchemasteryLoader;
+}): unknown {
   try {
-    const req = createRequire(import.meta.url);
-    const paths = process.env.DSH_INSTALL_DIR
-      ? [process.env.DSH_INSTALL_DIR]
-      : undefined;
-    const resolved = req.resolve(
-      "@deepseek-ai/schemastery",
-      paths ? { paths } : undefined,
-    );
+    const req: SchemasteryLoader =
+      options?.loader ?? createRequire(import.meta.url);
+    const installDir = options?.installDir ?? process.env.DSH_INSTALL_DIR;
+    const candidates: Array<{ paths: string[] } | undefined> = [];
+    if (installDir) candidates.push({ paths: [installDir] });
+    candidates.push(undefined);
+    let resolved: string | undefined;
+    for (const candidate of candidates) {
+      try {
+        resolved = req.resolve("@deepseek-ai/schemastery", candidate);
+        break;
+      } catch {
+        /* Try the next resolution candidate. */
+      }
+    }
+    if (!resolved) return undefined;
     const mod = req(resolved) as { default?: unknown };
     const z = (mod.default ?? mod) as {
       object: (shape: Record<string, unknown>) => unknown;

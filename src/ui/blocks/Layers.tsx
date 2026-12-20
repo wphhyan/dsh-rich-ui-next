@@ -26,7 +26,10 @@ function LayerCard({ layer, depth }: { layer: Layer; depth: number }) {
           {layer.items.map((item, idx) => {
             const ItemGlyph = item.icon ? resolveIcon(item.icon) : undefined;
             return (
-              <li key={`${idx}:${item.label}`} data-tone={item.tone ?? "default"}>
+              <li
+                key={`${idx}:${item.label}`}
+                data-tone={item.tone ?? "default"}
+              >
                 {ItemGlyph ? <ItemGlyph size={15} aria-hidden="true" /> : null}
                 <span>{item.label}</span>
                 {item.detail ? <small>{item.detail}</small> : null}

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import React from "react";
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -48,7 +50,10 @@ afterEach(() => {
 
 describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
   it("supports mortgage pow, exact decimal round, no -0, and new evaluator ops", () => {
-    expect(evaluate({ op: "pow", args: [1.005, 360] })).toBeCloseTo(6.022575, 4);
+    expect(evaluate({ op: "pow", args: [1.005, 360] })).toBeCloseTo(
+      6.022575,
+      4,
+    );
     expect(evaluate({ op: "round", args: [1.005, 2] })).toBe(1.01);
     expect(Object.is(evaluate({ op: "round", args: [-0.001, 2] }), 0)).toBe(
       true,
@@ -75,12 +80,16 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
           type: "computed",
           expr: {
             op: "fixed",
-            args: [{ op: "mul", args: [{ state: "qty" }, { state: "price" }] }, 2],
+            args: [
+              { op: "mul", args: [{ state: "qty" }, { state: "price" }] },
+              2,
+            ],
           },
         },
       ],
     });
-    const expr = (spec.nodes[0] as { expr: Parameters<typeof evaluate>[0] }).expr;
+    const expr = (spec.nodes[0] as { expr: Parameters<typeof evaluate>[0] })
+      .expr;
     const state = { qty: 3, price: 19.99 };
     const start = performance.now();
     let last: unknown;
@@ -186,9 +195,9 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
     const source = document.createElement("div");
     const body = document.createElement("pre");
     source.append(body);
-    expect(isRichFence(source, body, '{"version": 1, "name": "pkg"}', false)).toBe(
-      false,
-    );
+    expect(
+      isRichFence(source, body, '{"version": 1, "name": "pkg"}', false),
+    ).toBe(false);
     expect(
       isRichFence(
         source,
@@ -204,9 +213,9 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
     expect(tool.isConcurrencySafe?.()).toBe(true);
     expect(tool.timeoutMs).toBe(5000);
     expect(tool.presentCall?.({ document: "{}" })).toContain("2 chars");
-    expect(tool.presentResult?.({}, { valid: true, nodes: 3, entities: 1 })).toContain(
-      "3 nodes",
-    );
+    expect(
+      tool.presentResult?.({}, { valid: true, nodes: 3, entities: 1 }),
+    ).toContain("3 nodes");
 
     const fenced = await tool.execute({ document: "```rich-ui\n{}\n```" }, {});
     expect(fenced.valid).toBe(false);
@@ -224,9 +233,9 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
     const cssTokens = tokenize("color: #fff; background: var(--ru-bg);", "css");
     expect(cssTokens.some((tok) => tok.kind === "comment")).toBe(false);
     const jsTokens = tokenize("let i = 1; i--; return i;", "js");
-    expect(jsTokens.some((tok) => tok.text === "return" && tok.kind === "keyword")).toBe(
-      true,
-    );
+    expect(
+      jsTokens.some((tok) => tok.text === "return" && tok.kind === "keyword"),
+    ).toBe(true);
     const sqlTokens = tokenize("SELECT id FROM users WHERE active = 1;", "sql");
     expect(
       sqlTokens.filter((tok) => tok.kind === "keyword").map((tok) => tok.text),
@@ -239,7 +248,7 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
       "TypeScript",
     );
     const wrapBtn = view.host.querySelector<HTMLButtonElement>(
-      'button[aria-pressed]',
+      "button[aria-pressed]",
     );
     expect(wrapBtn).toBeTruthy();
     await act(async () => wrapBtn!.click());
@@ -274,12 +283,13 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
         state={{}}
       />,
     );
-    const slice = donutView.host.querySelector<SVGCircleElement>('circle[role="img"]');
+    const slice =
+      donutView.host.querySelector<SVGCircleElement>('circle[role="img"]');
     expect(slice).toBeTruthy();
     await act(async () => slice!.focus());
-    expect(donutView.host.querySelector(".ru-chart-tip")?.textContent).toContain(
-      "Only",
-    );
+    expect(
+      donutView.host.querySelector(".ru-chart-tip")?.textContent,
+    ).toContain("Only");
     await donutView.unmount();
 
     const scatterView = await mount(
@@ -306,7 +316,9 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
     expect(entityView.host.textContent).toContain("not-a-url");
     await entityView.unmount();
 
-    const picView = await mount(<Picture src="https://example.org/x.png" alt="" />);
+    const picView = await mount(
+      <Picture src="https://example.org/x.png" alt="" />,
+    );
     const img = picView.host.querySelector("img")!;
     await act(async () => {
       img.dispatchEvent(new Event("error"));
@@ -404,9 +416,7 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
     expect(formatTableCsv(cols, sampleRows)).toBe(
       'Name,Note\n"A, ""quoted""",a | b',
     );
-    expect(formatTableMarkdown(cols, sampleRows)).toContain(
-      "| --- | ---: |",
-    );
+    expect(formatTableMarkdown(cols, sampleRows)).toContain("| --- | ---: |");
     expect(formatTableMarkdown(cols, sampleRows)).toContain("a \\| b");
 
     const manyRows = Array.from({ length: 60 }, (_, idx) => ({
@@ -431,9 +441,8 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
       />,
     );
     expect(view.host.querySelectorAll("tbody tr")).toHaveLength(50);
-    const expandBtn = view.host.querySelector<HTMLButtonElement>(
-      ".ru-table-expand",
-    );
+    const expandBtn =
+      view.host.querySelector<HTMLButtonElement>(".ru-table-expand");
     expect(expandBtn?.textContent).toContain("60");
     await act(async () => expandBtn!.click());
     expect(view.host.querySelectorAll("tbody tr")).toHaveLength(60);
@@ -492,7 +501,9 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
               title: "First question",
               subtitle: "Summary",
               defaultOpen: true,
-              children: [{ type: "checkbox", stateKey: "agree", label: "Confirmed" }],
+              children: [
+                { type: "checkbox", stateKey: "agree", label: "Confirmed" },
+              ],
             },
             {
               id: "faq2",

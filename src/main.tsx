@@ -73,10 +73,7 @@ function App() {
       </aside>
       <div className="lab-workspace">
         <header className="lab-header">
-          <button
-            aria-label="Toggle menu"
-            onClick={() => setSidebar(!sidebar)}
-          >
+          <button aria-label="Toggle menu" onClick={() => setSidebar(!sidebar)}>
             {sidebar ? (
               <PanelLeftClose size={19} />
             ) : (

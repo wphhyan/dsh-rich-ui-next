@@ -2870,7 +2870,9 @@ button.ru-inline-entity:hover {
   color: inherit;
   font: inherit;
   cursor: pointer;
-  transition: opacity 120ms ease, background 120ms ease;
+  transition:
+    opacity 120ms ease,
+    background 120ms ease;
 }
 .ru-chart-legend-btn:hover {
   background: var(--ru-surface);
@@ -2917,7 +2919,10 @@ button.ru-inline-entity:hover {
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease,
+    background 120ms ease;
 }
 .ru-table-export-btn:hover {
   color: var(--ru-ink);
@@ -3161,7 +3166,9 @@ button.ru-inline-entity:hover {
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
-  transition: color 120ms ease, border-color 120ms ease;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease;
 }
 .ru-chart-copy:hover {
   color: var(--ru-ink);

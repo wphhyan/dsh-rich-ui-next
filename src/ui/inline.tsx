@@ -30,7 +30,12 @@ function parseInline(text: string): Segment[] {
       out.push({ kind: "entity", id: match[3], raw: match[0] });
     } else if (match[4] !== undefined && match[5] !== undefined) {
       if (parseSafeHttpUrl(match[5])) {
-        out.push({ kind: "link", label: match[4], url: match[5], raw: match[0] });
+        out.push({
+          kind: "link",
+          label: match[4],
+          url: match[5],
+          raw: match[0],
+        });
       } else {
         out.push({ kind: "text", value: match[0] });
       }
