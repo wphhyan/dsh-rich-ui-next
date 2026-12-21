@@ -4,7 +4,7 @@
 
 [![npm](https://img.shields.io/npm/v/dsh-rich-ui-next?label=npm&color=cb3837)](https://www.npmjs.com/package/dsh-rich-ui-next)
 [![CI](https://github.com/wphhyan/dsh-rich-ui-next/actions/workflows/ci.yml/badge.svg)](https://github.com/wphhyan/dsh-rich-ui-next/actions/workflows/ci.yml)
-[![license](https://img.shields.io/github/license/wphhyan/dsh-rich-ui-next)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
 
 为 **DeepSeek Harness (DSH)** 提供富文本交互回答体验的插件：在对话中直接渲染实体详情面板、KPI 指标卡、图表、表格、多标签/层级视图以及本地交互控件。
 
@@ -108,4 +108,4 @@ npm test
 ## 致谢与协议
 
 - 原项目：[kyoukisu/dsh-rich-ui](https://github.com/kyoukisu/dsh-rich-ui)（MIT License）
-- 本项目沿用 [MIT License](LICENSE) 开源。
+- 本项目采用 [MITNC-1.0](LICENSE)（MIT + No Claude）许可发布。

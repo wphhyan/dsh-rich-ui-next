@@ -4,7 +4,7 @@
 
 [![npm](https://img.shields.io/npm/v/dsh-rich-ui-next?label=npm&color=cb3837)](https://www.npmjs.com/package/dsh-rich-ui-next)
 [![CI](https://github.com/wphhyan/dsh-rich-ui-next/actions/workflows/ci.yml/badge.svg)](https://github.com/wphhyan/dsh-rich-ui-next/actions/workflows/ci.yml)
-[![license](https://img.shields.io/github/license/wphhyan/dsh-rich-ui-next)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
 
 ChatGPT-style rich interactive answers inside **DeepSeek Harness (DSH)**: entity panels, KPI cards, charts, tables, layers, and local controls.
 
@@ -95,4 +95,4 @@ See the Chinese-language [development guide](docs/DEVELOPMENT.md) for the direct
 ## Credits & License
 
 - Upstream project: [kyoukisu/dsh-rich-ui](https://github.com/kyoukisu/dsh-rich-ui) (MIT License)
-- Licensed under the [MIT License](LICENSE).
+- Licensed under the [MITNC-1.0](LICENSE) (MIT + No Claude).

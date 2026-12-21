@@ -3,7 +3,7 @@
   "version": "1.0.6",
   "description": "ChatGPT-style rich answers inside DeepSeek Harness (DSH 0.3+ compatible fork of dsh-rich-ui): entity panels, KPI cards, charts, tables, layers and local controls.",
   "author": "wphhyan",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "private": false,
   "main": "lib/host/index.js",
