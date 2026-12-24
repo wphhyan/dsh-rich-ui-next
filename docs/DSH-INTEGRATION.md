@@ -158,8 +158,9 @@ window.__ModuleLoader__.load({
 
 ### 会话与动作
 
-- 当前主视图会话：`ctx.sessions.list.getSnapshot().ids` 里找
-  `ctx.sessions.retainInfo(id).getSnapshot().retainedBy.mainView > 0` 的 id。
+- 会话归属优先取代码块最近的 `data-conversation-session` 祖先属性（`fenceSessionId`），
+  保证分屏/嵌入会话路由到自身；找不到时回退到主视图会话
+  （`retainedBy.mainView > 0` 的 id）。
 - `actionHandler(ctx, sessionId)` 在挂载时捕获会话 id，动作触发时
   `ctx.sessions.scope(sessionId)?.get("conversation")?.send(text)`；
   text 为 `[rich-ui-action] {json}`，超 32000 字符或解析失败则丢弃。

@@ -217,3 +217,39 @@ describe("control persistence coverage", () => {
     });
   });
 });
+
+describe("storage eviction safety", () => {
+  it("ignores unrelated host sessionStorage keys when counting the entry limit", () => {
+    for (let i = 0; i < 60; i++) sessionStorage.setItem(`host-key-${i}`, "x");
+    for (let i = 0; i < 5; i++) {
+      savePersistedState(makeSpec(), `owner-${i}`, { amount: i * 2 });
+    }
+    for (let i = 0; i < 5; i++) {
+      expect(
+        sessionStorage.getItem(persistenceStorageKey(`owner-${i}`)),
+      ).not.toBeNull();
+    }
+  });
+  it("evicts oldest rich-ui entries by savedAt once the plugin limit is exceeded", async () => {
+    vi.useFakeTimers();
+    try {
+      for (let i = 0; i < 51; i++) {
+        vi.setSystemTime(1_700_000_000_000 + i * 1000);
+        savePersistedState(makeSpec(), `bounded-${i}`, { amount: 2 });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    let count = 0;
+    for (let i = 0; i < sessionStorage.length; i++) {
+      if (sessionStorage.key(i)?.startsWith("dsh-rich-ui:state:v1:")) count++;
+    }
+    expect(count).toBe(50);
+    expect(
+      sessionStorage.getItem(persistenceStorageKey("bounded-0")),
+    ).toBeNull();
+    expect(
+      sessionStorage.getItem(persistenceStorageKey("bounded-50")),
+    ).not.toBeNull();
+  });
+});

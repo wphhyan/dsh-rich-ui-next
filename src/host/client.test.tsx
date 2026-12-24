@@ -4,6 +4,8 @@ import { act } from "react";
 import { explain } from "../ui/Diagnostic";
 import {
   actionHandler,
+  apply,
+  fenceSessionId,
   fencePersistenceKey,
   installDomRenderer,
   parseFence,
@@ -467,5 +469,113 @@ describe("streaming preview", () => {
     await tick();
     expect(document.querySelector("[data-rich-ui-root]")).toBeNull();
     expect(block.hidden).toBe(false);
+  });
+});
+
+describe("session ownership and optional service resilience", () => {
+  afterEach(() => {
+    dispose?.();
+    dispose = undefined;
+  });
+  it("resolves sessionId from the enclosing data-conversation-session before mainView", () => {
+    const context = ctx();
+    const wrap = document.createElement("div");
+    wrap.setAttribute("data-conversation-session", "session-two");
+    const row = document.createElement("div");
+    row.dataset.chatFlowKind = "assistant-step";
+    const block = document.createElement("div");
+    row.append(block);
+    wrap.append(row);
+    document.body.append(wrap);
+    try {
+      expect(fenceSessionId(block, context)).toBe("session-two");
+    } finally {
+      wrap.remove();
+    }
+  });
+  it("routes actions from a non-main session fence to its own conversation", async () => {
+    const sendOne = vi.fn().mockResolvedValue(undefined);
+    const sendTwo = vi.fn().mockResolvedValue(undefined);
+    const context: ClientContext = {
+      sessions: {
+        list: { getSnapshot: () => ({ ids: ["session-one", "session-two"] }) },
+        retainInfo: (id: string) => ({
+          getSnapshot: () => ({
+            retainedBy: { mainView: id === "session-one" ? 1 : 0 },
+          }),
+        }),
+        scope: (id: string) => ({
+          get: () => ({ send: id === "session-two" ? sendTwo : sendOne }),
+        }),
+      } as unknown as ClientContext["sessions"],
+    };
+    const wrap = document.createElement("div");
+    wrap.setAttribute("data-conversation-session", "session-two");
+    const row = document.createElement("div");
+    row.dataset.chatFlowKind = "assistant-step";
+    const block = document.createElement("div");
+    block.className = "md-code-block";
+    block.dataset.codeWrap = "true";
+    const pre = document.createElement("pre");
+    pre.textContent = JSON.stringify({
+      version: 1,
+      nodes: [
+        {
+          type: "button",
+          label: "Ping",
+          action: { type: "send-message", text: "hi" },
+        },
+      ],
+    });
+    block.append(pre);
+    row.append(block);
+    wrap.append(row);
+    document.body.append(wrap);
+    try {
+      dispose = installDomRenderer(context, wrap);
+      await tick();
+      const button = wrap.querySelector("button");
+      expect(button).not.toBeNull();
+      await act(async () => {
+        button?.click();
+      });
+      expect(sendTwo).toHaveBeenCalledTimes(1);
+      expect(sendOne).not.toHaveBeenCalled();
+    } finally {
+      dispose?.();
+      dispose = undefined;
+      wrap.remove();
+    }
+  });
+  it("apply survives synchronous ctx.inject failures and still mounts fences", async () => {
+    const clean = document.createElement("div");
+    clean.dataset.chatFlowKind = "assistant-step";
+    const block = document.createElement("div");
+    block.className = "md-code-block";
+    block.dataset.codeWrap = "true";
+    const pre = document.createElement("pre");
+    pre.textContent = JSON.stringify(sample);
+    block.append(pre);
+    clean.append(block);
+    document.body.append(clean);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const failingCtx: ClientContext = {
+      ...ctx(),
+      inject: () => {
+        throw new Error("service unavailable");
+      },
+    } as unknown as ClientContext;
+    let unmount: (() => void) | undefined;
+    try {
+      expect(() => {
+        unmount = apply(failingCtx);
+      }).not.toThrow();
+      await tick();
+      expect(document.querySelector("[data-rich-ui-root]")).not.toBeNull();
+    } finally {
+      unmount?.();
+      warn.mockRestore();
+      clean.remove();
+    }
   });
 });

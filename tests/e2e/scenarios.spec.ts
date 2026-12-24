@@ -463,8 +463,16 @@ test("popover controls follow the page theme, not the OS", async ({ page }) => {
   expect(
     await input.evaluate((el) => getComputedStyle(el).backgroundColor),
   ).toBe("rgb(246, 246, 247)");
+  const expectedInk = await panel.evaluate((el) => {
+    const probe = document.createElement("span");
+    probe.style.color = getComputedStyle(el).getPropertyValue("--ru-ink");
+    document.body.append(probe);
+    const resolved = getComputedStyle(probe).color;
+    probe.remove();
+    return resolved;
+  });
   expect(await input.evaluate((el) => getComputedStyle(el).color)).toBe(
-    "rgb(32, 32, 32)",
+    expectedInk,
   );
 
   await page.goto("/?demo=primitives&theme=dark");

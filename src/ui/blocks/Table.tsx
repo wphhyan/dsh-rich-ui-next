@@ -64,8 +64,10 @@ function compare(left: Scalar, right: Scalar, loc: string): number {
 }
 
 function csvCell(value: string): string {
-  if (/[",\r\n]/.test(value)) return `"${value.replaceAll('"', '""')}"`;
-  return value;
+  // Neutralize spreadsheet formula injection while keeping negative numbers (-42) intact.
+  const safe = /^(?:[=+@\t\r]|-(?!\d))/.test(value) ? `'${value}` : value;
+  if (/[",\r\n]/.test(safe)) return `"${safe.replaceAll('"', '""')}"`;
+  return safe;
 }
 
 export function formatTableCsv(

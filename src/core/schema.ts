@@ -396,7 +396,11 @@ export function stateValueFits(domain: StateDomain, value: Scalar): boolean {
       if (domain.max !== undefined && value > domain.max) return false;
       if (domain.step) {
         const steps = (value - (domain.min ?? 0)) / domain.step;
-        const tol = Math.max(1e-7, Math.abs(steps) * 1e-11);
+        // Float rounding tolerance only (never grows to a fraction of a step).
+        const tol = Math.min(
+          1e-5,
+          Math.max(1e-7, Math.abs(steps) * Number.EPSILON * 4),
+        );
         if (
           !Number.isFinite(steps) ||
           Math.abs(steps - Math.round(steps)) > tol
@@ -2022,23 +2026,57 @@ export function validateRichSpec(
     };
 
     // Probe each entity independently to collect per-entity schema errors.
+    // Omit `related` during isolated probes: cross-entity targets are only
+    // validated against the full entity set during node probes below.
+    const withoutRelated = (entity: unknown): unknown => {
+      if (!entity || typeof entity !== "object" || Array.isArray(entity))
+        return entity;
+      const copy: Record<string, unknown> = Object.create(null);
+      for (const [key, desc] of Object.entries(
+        Object.getOwnPropertyDescriptors(entity),
+      )) {
+        if (key !== "related" && "value" in desc) copy[key] = desc.value;
+      }
+      return copy;
+    };
     const validEntities: unknown[] = [];
+    let entityErrors = 0;
     if (Array.isArray(raw.entities)) {
       raw.entities.forEach((entity, idx) => {
+        if (errors.length >= maxErrors) return;
         try {
-          parseRichSpec({ version: 1, entities: [entity], nodes: [] });
+          parseRichSpec({
+            version: 1,
+            entities: [withoutRelated(entity)],
+            nodes: [],
+          });
           validEntities.push(entity);
         } catch (err) {
+          entityErrors++;
           const msg = err instanceof Error ? err.message : String(err);
           push(msg.replace("$.entities[0]", `$.entities[${idx}]`));
         }
       });
+      // Validate cross-entity `related` targets once against all declared ids,
+      // without duplicating them into every per-node probe's error budget.
+      if (
+        entityErrors === 0 &&
+        raw.entities.length > 0 &&
+        errors.length < maxErrors
+      ) {
+        try {
+          parseRichSpec({ version: 1, entities: raw.entities, nodes: [] });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          push(msg);
+        }
+      }
     }
 
     // Probe each top-level node independently against valid entities.
     const baseProbe: Record<string, unknown> = {
       version: 1,
-      entities: validEntities,
+      entities: validEntities.map(withoutRelated),
     };
     if (raw.initialState !== undefined)
       baseProbe.initialState = raw.initialState;

@@ -149,13 +149,26 @@ function filtered(
 }
 function evictIfNeeded(store: Storage, keepKey: string): void {
   try {
-    const keys: string[] = [];
+    const entries: { key: string; savedAt: number }[] = [];
     for (let i = 0; i < store.length; i++) {
       const k = store.key(i);
-      if (k && k.startsWith(PREFIX) && k !== keepKey) keys.push(k);
+      if (!k || !k.startsWith(PREFIX) || k === keepKey) continue;
+      let savedAt = 0;
+      try {
+        const raw = store.getItem(k);
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && typeof parsed.savedAt === "number")
+          savedAt = parsed.savedAt;
+      } catch {
+        /* Corrupt entries are evicted first. */
+      }
+      entries.push({ key: k, savedAt });
     }
-    const overflow = keys.length - (MAX_STORED_ENTRIES - 1);
-    for (let i = 0; i < overflow; i++) store.removeItem(keys[i]!);
+    // Only count keys owned by this plugin, never unrelated host keys.
+    const overflow = entries.length - (MAX_STORED_ENTRIES - 1);
+    if (overflow <= 0) return;
+    entries.sort((a, b) => a.savedAt - b.savedAt);
+    for (let i = 0; i < overflow; i++) store.removeItem(entries[i]!.key);
   } catch {
     /* Optional cleanup. */
   }
@@ -203,11 +216,12 @@ export function savePersistedState(
   try {
     const record = JSON.stringify({
       version: 1,
+      savedAt: Date.now(),
       fingerprint: contentFingerprint(spec),
       state: filtered(spec, state),
     });
     if (record.length <= MAX_RECORD) {
-      if (store.length >= MAX_STORED_ENTRIES) evictIfNeeded(store, key);
+      evictIfNeeded(store, key);
       store.setItem(key, record);
     } else {
       // Remove stale record instead of leaving outdated values behind on reload.

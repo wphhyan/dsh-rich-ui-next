@@ -707,3 +707,17 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
     await view.unmount();
   });
 });
+
+it("escapes CSV formula prefixes while keeping negative numbers", () => {
+  const cols = [{ key: "v", label: "=SUM(1,2)" }];
+  const rows = [
+    { cells: [{ text: '=HYPERLINK("http://x")' }] },
+    { cells: [{ text: "+cmd" }] },
+    { cells: [{ text: "@mention" }] },
+    { cells: [{ text: "-2+3" }] },
+    { cells: [{ text: "-42" }] },
+  ];
+  expect(formatTableCsv(cols, rows)).toBe(
+    `"'=SUM(1,2)"\n"'=HYPERLINK(""http://x"")"\n'+cmd\n'@mention\n-2+3\n-42`,
+  );
+});

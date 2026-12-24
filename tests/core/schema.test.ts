@@ -4,6 +4,7 @@ import {
   isCalendarDate,
   parseRichSpec,
   stateValueFits,
+  validateRichSpec,
   validateExpr,
 } from "../../src/core/schema";
 import { getInitialState } from "../../src/core/evaluator";
@@ -1169,5 +1170,51 @@ describe("media layouts and captions", () => {
       },
     ])
       expect(() => parseRichSpec({ version: 1, nodes: [node] })).toThrow();
+  });
+});
+
+describe("validateRichSpec and stateValueFits regressions", () => {
+  it("does not emit cascading Unknown entity errors for cross-entity related links", () => {
+    const outcome = validateRichSpec({
+      version: 1,
+      entities: [
+        { id: "a", kind: "film", title: "A", related: ["b"] },
+        { id: "b", kind: "film", title: "B" },
+      ],
+      nodes: [
+        { type: "entity-list", entityIds: ["a", "b"] },
+        { type: "unknown-node-type" },
+      ],
+    });
+    expect(outcome.valid).toBe(false);
+    if (outcome.valid) return;
+    expect(outcome.errors.join("\n")).not.toMatch(/Unknown entity/);
+    expect(outcome.errors.join("\n")).toContain("unknown-node-type");
+  });
+  it("still reports genuinely dangling related references once", () => {
+    const outcome = validateRichSpec({
+      version: 1,
+      entities: [{ id: "a", kind: "film", title: "A", related: ["missing"] }],
+      nodes: [],
+    });
+    expect(outcome.valid).toBe(false);
+    if (outcome.valid) return;
+    const relatedErrors = outcome.errors.filter((e) =>
+      e.includes("Unknown entity: missing"),
+    );
+    expect(relatedErrors).toHaveLength(1);
+  });
+  it("rejects off-step values at large magnitudes while allowing exact steps", () => {
+    const domain = { kind: "number" as const, min: 0, max: 1e12, step: 1 };
+    expect(stateValueFits(domain, 1e9)).toBe(true);
+    expect(stateValueFits(domain, 1e9 + 0.004)).toBe(false);
+    const floatDomain = {
+      kind: "number" as const,
+      min: 0,
+      max: 1e6,
+      step: 0.1,
+    };
+    expect(stateValueFits(floatDomain, 0.3)).toBe(true);
+    expect(stateValueFits(floatDomain, 0.3001)).toBe(false);
   });
 });

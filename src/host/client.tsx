@@ -124,6 +124,22 @@ function viewedSession(ctx: ClientContext): string | undefined {
     );
 }
 
+/**
+ * Bind a fence to the conversation container that actually renders it
+ * (DSH sets `data-conversation-session` on each conversation root), falling
+ * back to the main-view session only when no conversation root carries an id.
+ */
+export function fenceSessionId(
+  source: HTMLElement,
+  ctx: ClientContext,
+): string | undefined {
+  const local = source
+    .closest("[data-conversation-session]")
+    ?.getAttribute("data-conversation-session");
+  if (local) return local;
+  return viewedSession(ctx);
+}
+
 /** Identity of the response row that owns a fence, independent of its content. */
 export function fenceOwnerKey(source: HTMLElement): string | undefined {
   const row = source.closest('[data-chat-flow-kind="assistant-step"]');
@@ -338,13 +354,13 @@ export function installDomRenderer(
       if (body.parentElement) candidates.add(body.parentElement);
     }
     if (candidates.size === 0) return;
-    const sessionId = viewedSession(ctx);
     for (const source of candidates) {
       if (
         source.closest(own) ||
         !source.closest('[data-chat-flow-kind="assistant-step"]')
       )
         continue;
+      const sessionId = fenceSessionId(source, ctx);
       const body =
         source.querySelector("pre") ??
         source.querySelector("[data-code-block-content]");
@@ -545,6 +561,7 @@ export function installDomRenderer(
       "data-chat-anchor-key",
       "data-chat-node-key",
       "data-chat-flow-key",
+      "data-conversation-session",
     ],
   });
   scan();
@@ -562,13 +579,28 @@ export function apply(ctx: ClientContext): () => void {
     sidebar?: ClientContext["sidebarRight"];
     configForm?: LiveConfigForm;
   } = {};
-  const seat = ctx.inject?.(["sidebarRight"], (injected) => {
-    services.sidebar = injected.get("sidebarRight") as
-      ClientContext["sidebarRight"] | undefined;
-    return () => {
-      services.sidebar = undefined;
-    };
-  });
+  // Mount core fence rendering FIRST so optional service failures can never
+  // prevent rich-ui blocks from rendering.
+  const dispose = installDomRenderer(
+    ctx,
+    document.body,
+    () => services.sidebar,
+    () => entityTab?.ready() ?? false,
+  );
+  let entityTab: EntityTabHandle | undefined;
+  let settingsPage: SettingsPageHandle | undefined;
+  let seat: Disposable;
+  try {
+    seat = ctx.inject?.(["sidebarRight"], (injected) => {
+      services.sidebar = injected.get("sidebarRight") as
+        ClientContext["sidebarRight"] | undefined;
+      return () => {
+        services.sidebar = undefined;
+      };
+    });
+  } catch (error) {
+    console.warn("[rich-ui] sidebarRight unavailable", error);
+  }
   let seatConfigForms: Disposable;
   try {
     seatConfigForms = ctx.inject?.(["configForms"], (injected) => {
@@ -582,50 +614,47 @@ export function apply(ctx: ClientContext): () => void {
   } catch (error) {
     console.warn("[rich-ui] configForms unavailable", error);
   }
-  let entityTab: EntityTabHandle | undefined;
-  let settingsPage: SettingsPageHandle | undefined;
   // Slots are optional: a host without them keeps the in-page drawer.
-  const seatSlots = ctx.inject?.(["slots"], (injected) => {
-    const slots = injected.get("slots") as
-      Parameters<typeof installEntityTab>[0]["slots"] | undefined;
-    if (!slots) return;
-    entityTab?.dispose();
-    entityTab = undefined;
-    settingsPage?.dispose();
-    settingsPage = undefined;
-    try {
-      entityTab = installEntityTab(
-        {
-          inject: (names, callback) =>
-            ctx.inject ? ctx.inject(names, callback) : undefined,
-          slots,
-        },
-        () => services.sidebar,
-      );
-    } catch (error) {
-      console.warn("[rich-ui] right sidebar unavailable", error);
-    }
-    try {
-      settingsPage = installSettingsPage(
-        slots as unknown as SettingsSlotRegistry,
-        () => services.configForm,
-      );
-    } catch (error) {
-      console.warn("[rich-ui] settings page unavailable", error);
-    }
-    return () => {
+  let seatSlots: Disposable;
+  try {
+    seatSlots = ctx.inject?.(["slots"], (injected) => {
+      const slots = injected.get("slots") as
+        Parameters<typeof installEntityTab>[0]["slots"] | undefined;
+      if (!slots) return;
       entityTab?.dispose();
       entityTab = undefined;
       settingsPage?.dispose();
       settingsPage = undefined;
-    };
-  });
-  const dispose = installDomRenderer(
-    ctx,
-    document.body,
-    () => services.sidebar,
-    () => entityTab?.ready() ?? false,
-  );
+      try {
+        entityTab = installEntityTab(
+          {
+            inject: (names, callback) =>
+              ctx.inject ? ctx.inject(names, callback) : undefined,
+            slots,
+          },
+          () => services.sidebar,
+        );
+      } catch (error) {
+        console.warn("[rich-ui] right sidebar unavailable", error);
+      }
+      try {
+        settingsPage = installSettingsPage(
+          slots as unknown as SettingsSlotRegistry,
+          () => services.configForm,
+        );
+      } catch (error) {
+        console.warn("[rich-ui] settings page unavailable", error);
+      }
+      return () => {
+        entityTab?.dispose();
+        entityTab = undefined;
+        settingsPage?.dispose();
+        settingsPage = undefined;
+      };
+    });
+  } catch (error) {
+    console.warn("[rich-ui] slots unavailable", error);
+  }
   return () => {
     releaseHandle(seat, "sidebarRight seat release");
     releaseHandle(seatConfigForms, "configForms seat release");
