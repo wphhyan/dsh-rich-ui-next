@@ -81,7 +81,7 @@ function ChoiceBlock({
   return (
     <fieldset
       className={`ru-choice ru-${node.type}`}
-      aria-label={node.label}
+      aria-label={node.label ? undefined : node.stateKey}
       data-layout={node.layout}
     >
       {node.label && <legend>{node.label}</legend>}

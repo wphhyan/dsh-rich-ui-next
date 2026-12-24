@@ -18,7 +18,7 @@ This project is an actively maintained fork of [kyoukisu/dsh-rich-ui](https://gi
 - **DSH 0.3.x Chat Mode Compatible (tool isolation verified on 0.3.0-rc.4)**: The prompt resolves against the session's actual tool root, so restricted modes such as Chat (which only expose web tools) never tell the model to call the hidden `rich_ui_validate` tool. Because pre-emit validation is unavailable in that mode, an occasional invalid JSON block falls back to a diagnostic card while keeping the raw JSON visible.
 - **Fast Core & Streaming**: Fast-path `evaluate()` for scalars and trusted parsed specs, `WeakMap`-cached state persistence, single-pass optimistic streaming preview, and strict Lazy-CJS / HMR style isolation.
 - **Multi-Error Validation & In-Memory Help**: `rich_ui_validate` collects up to 8 path-annotated errors per pass and supports `helpFor` lookups without reading files outside the workspace.
-- **Rich Interactive Blocks**: Searchable entity lists & right-sidebar tabs, KPI metrics, interactive charts (bar, horizontal-bar, line, area with `zeroBaseline`, donut, scatter, series toggles & one-click SVG copy), sortable/filterable/collapsible tables with Markdown & CSV copy, `accordion` & `timeline` blocks, multi-language highlighted code blocks with word-wrap toggle, click-to-zoom image lightboxes, and local calculators (`if`, `coalesce`, `clamp`, `fixed`, date comparisons).
+- **Rich Interactive Blocks**: Searchable entity lists & right-sidebar tabs, KPI metrics, interactive charts (bar, horizontal-bar, line, area, donut and scatter, supporting `zeroBaseline`, series toggles and one-click SVG copy), sortable/filterable/collapsible tables with Markdown & CSV copy, `accordion` & `timeline` blocks, multi-language highlighted code blocks with word-wrap toggle, click-to-zoom image lightboxes, and local calculators (`if`, `coalesce`, `clamp`, `fixed`, date comparisons).
 - **Bilingual & Dark-Mode Ready**: Automatic Chinese / English UI localization and full DSH light/dark theme integration.
 - **Safe by Design**: Strict JSON only — no `eval`, no prototype pollution, and credential state-key guards.
 
@@ -88,7 +88,12 @@ npm run build:plugin
 npm test
 ```
 
-See the Chinese-language [development guide](docs/DEVELOPMENT.md) for the directory map, data flow, how-to-change recipes, test map, release process and desktop upgrade steps; [DSH integration contract](docs/DSH-INTEGRATION.md) covers host/client interfaces, the DSH `0.3.0-rc.4` Chat-mode adaptation, and the plugin config page slot. For contribution conventions and constraints, see [CONTRIBUTING.md](CONTRIBUTING.md).
+## Documentation
+
+- [Development Guide](docs/DEVELOPMENT.md) (Chinese): directory map, data flow, how-to-change recipes, test map and release process
+- [DSH Integration Contract](docs/DSH-INTEGRATION.md): host/client interfaces, Chat-mode adaptation and plugin config page slot
+- [Quality Baseline](docs/QUALITY.md) · [Roadmap](docs/ROADMAP.md) · [Parity Notes](docs/PARITY.md) · [Known Compromises](docs/COMPROMISES.md)
+- [Contributing](CONTRIBUTING.md): contribution checklist and repository constraints
 
 ---
 

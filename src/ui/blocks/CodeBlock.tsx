@@ -268,11 +268,11 @@ export const CodeBlock = React.memo(function CodeBlock({
           }
         >
           {copied === "done" ? (
-            <Check size={15} />
+            <Check size={15} aria-hidden="true" />
           ) : copied === "failed" ? (
-            <AlertCircle size={15} />
+            <AlertCircle size={15} aria-hidden="true" />
           ) : (
-            <Copy size={15} />
+            <Copy size={15} aria-hidden="true" />
           )}
           <span className="ru-sr-only" aria-live="polite">
             {copied === "done"

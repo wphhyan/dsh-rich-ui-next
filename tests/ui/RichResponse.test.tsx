@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RichResponse } from "../../src/ui/RichResponse";
 import { LIMITS, type RichNode, type RichSpec } from "../../src/core/schema";
+import { themeOf } from "../../src/ui/theme";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -1801,5 +1802,25 @@ describe("preview shape defaults", () => {
     expect(host.querySelector(".ru-feature-media")?.className).toContain(
       "ru-feature-media-poster",
     );
+  });
+});
+
+describe("themeOf theme resolution", () => {
+  it("normalizes dark-prefixed custom themes and supports space-separated rgb", () => {
+    const el = document.createElement("div");
+    el.setAttribute("data-theme", "dark-2025");
+    document.body.append(el);
+    try {
+      expect(themeOf(el)).toBe("dark");
+      el.removeAttribute("data-theme");
+      el.style.backgroundColor = "rgb(20 20 20)";
+      expect(themeOf(el)).toBe("dark");
+      el.style.backgroundColor = "rgb(250 250 250 / 1)";
+      expect(themeOf(el)).toBe("light");
+      el.style.backgroundColor = "transparent";
+      expect(themeOf(el)).toBeUndefined();
+    } finally {
+      el.remove();
+    }
   });
 });

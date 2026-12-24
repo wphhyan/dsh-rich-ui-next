@@ -12,11 +12,14 @@
 提交 PR 或发版前，请确保以下命令全部通过：
 
 ```bash
+npm run format:check
 npm run build
 npm run build:plugin
 npm test
 npm pack --dry-run
 ```
+
+浏览器端到端测试（含视觉回归基线）在 Linux 环境下通过 `npm run test:e2e` 运行；CI 会自动执行并校验所有检查项。
 
 目录结构、数据流、常见改动步骤和发布流程见 [开发指南](docs/DEVELOPMENT.md)。
 

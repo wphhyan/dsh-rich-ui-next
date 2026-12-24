@@ -5,7 +5,13 @@ export function themeOf(source: HTMLElement): string | undefined {
   let node: HTMLElement | null = source;
   while (node) {
     const explicit = node.getAttribute("data-theme");
-    if (explicit) return explicit;
+    if (explicit) {
+      // Non-"dark" custom dark-looking themes (e.g. "dark-2025") still resolve
+      // through CSS dark bridge selectors when normalized, while "auto" is
+      // intentionally preserved for the host's own system-theme handling.
+      if (explicit !== "auto" && explicit.startsWith("dark")) return "dark";
+      return explicit;
+    }
     if (node.hasAttribute("data-ds-dark-theme")) return "dark";
     if (node.classList.contains("dark")) return "dark";
     node = node.parentElement;
@@ -14,12 +20,12 @@ export function themeOf(source: HTMLElement): string | undefined {
   while (probe) {
     const background = getComputedStyle(probe).backgroundColor;
     if (background && background !== "transparent") {
-      const rgb = background.match(/rgba?\(([^)]+)\)/);
-      if (rgb) {
-        const [r, g, b, a = "1"] = rgb[1]!
-          .split(",")
-          .map((part) => part.trim());
-        if (Number(a) > 0) {
+      const match = background.match(/rgba?\(([^)]+)\)/i);
+      if (match) {
+        // Accept legacy comma `rgb(1, 2, 3)` and modern space syntax `rgb(1 2 3 / 0.5)`.
+        const parts = match[1]!.split(/[,\s/]+/).filter(Boolean);
+        const [r = "0", g = "0", b = "0", a = "1"] = parts;
+        if (parts.length >= 3 && Number(a) > 0) {
           const luminance =
             (0.2126 * Number(r) + 0.7152 * Number(g) + 0.0722 * Number(b)) /
             255;
