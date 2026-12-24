@@ -23,7 +23,12 @@ test.describe("primitives browser QA", () => {
     await expect(panel).toHaveCount(0);
     await expect(trigger).toBeFocused();
     await trigger.click();
-    await page.getByRole("button", { name: "Outside button" }).click();
+    // Click an uncovered point outside the popover: on mobile viewports the
+    // placement-adjusted panel can overlap adjacent controls such as the
+    // "Outside button", which makes direct pointer clicks hit the panel.
+    await page
+      .locator("h2", { hasText: "Local interactive elements" })
+      .click({ position: { x: 4, y: 4 } });
     await expect(panel).toHaveCount(0);
     await trigger.click();
     await page.keyboard.press("Tab");
