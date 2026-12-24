@@ -24,13 +24,13 @@ Emit a normal Markdown fenced block in the answer body:
 {"version":1,"entities":[{"id":"a","kind":"Anime","title":"Fullmetal Alchemist: Brotherhood","subtitle":"2009 · 64 episodes","image":"https://example.org/poster.jpg","facts":[{"label":"Year","value":2009}],"sources":[{"title":"AniList","url":"https://anilist.co/anime/5114"}],"badge":{"label":"Closest match","tone":"success"}}],"nodes":[{"type":"text","content":"Start with this one."},{"type":"entity-list","entityIds":["a"]}]}
 ```
 
-The root requires `version: 1` and `nodes`; `title`, `entities` and `initialState` are optional. Every `entity-ref`, `related` and `open-entity` target must exist in `entities`. Unknown fields, duplicate ids, dangling references and unsupported versions reject the whole block. `items` is valid only inside `meta` and `layers`, never at the root. Output strict JSON: no comments, trailing commas, NaN, functions or partial fragments, and never the JSON wrapped in another JSON string. The host keeps an invalid block as code and never patches it.
+The root requires `version: 1` and `nodes`; `title`, `entities` and `initialState` are optional. Every `entity-ref`, `related` and `open-entity` target must exist in `entities`. Unknown fields, duplicate ids, dangling references and unsupported versions reject the whole block. `items` is valid only inside `meta` and `layers`, never at the root. Output strict JSON: no comments, trailing commas, NaN, functions or partial fragments, and never the JSON wrapped in another JSON string. Invalid blocks render a diagnostic card, never patched.
 
 Success: one valid block with the items the user asked about and every reference resolving.
 
 ## Validate before sending
 
-Before sending, check the document against the contract above: strict JSON, `version: 1`, required fields, and every entity reference resolving. The host keeps an invalid block as code and never patches it, so fix the JSON yourself rather than relying on a repair message. Never emit `[rich-ui-repair]`.
+Before sending, check the document against the contract above: strict JSON, `version: 1`, required fields, and every entity reference resolving. Invalid blocks render a diagnostic card; fix the JSON yourself rather than relying on a repair message. Never emit `[rich-ui-repair]`.
 
 ## Compose the answer
 

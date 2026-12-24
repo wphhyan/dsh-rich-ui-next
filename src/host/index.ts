@@ -88,7 +88,9 @@ export function buildConfigSchema(options?: {
             .description("关闭提示词注入（仅保留客户端渲染器，零额外 Token）"),
         ])
         .default("default")
-        .description("系统提示词注入策略；修改后新对话立即生效。"),
+        .description(
+          "系统提示词注入策略；非 HMR 环境下修改后需重启 DSH 生效。",
+        ),
       validateTool: z
         .boolean()
         .default(true)
@@ -266,7 +268,7 @@ export function buildValidateTool(): ValidateTool {
           type: "string",
           enum: Object.keys(SCHEMA_HELP),
           description:
-            "Optional topic name to retrieve concise schema fields in memory without reading disk files.",
+            "Topic name to retrieve concise schema fields in memory. Ignored when document is also supplied; takes precedence only when document is omitted.",
         },
       },
     },
@@ -295,10 +297,14 @@ export function buildValidateTool(): ValidateTool {
         helpFor?: unknown;
       };
       if (typeof helpFor === "string" && document === undefined) {
-        const topic = helpFor.toLowerCase();
+        const topic = helpFor.trim().toLowerCase();
         const help = Object.hasOwn(SCHEMA_HELP, topic)
           ? SCHEMA_HELP[topic]
-          : `Unknown topic "${helpFor}". Available topics: ${Object.keys(SCHEMA_HELP).join(", ")}`;
+          : undefined;
+        if (help === undefined) {
+          const message = `Unknown topic "${helpFor}". Available topics: ${Object.keys(SCHEMA_HELP).join(", ")}`;
+          return { valid: false, error: message, errors: [message], help: "" };
+        }
         return { valid: true, help };
       }
       if (typeof document !== "string")

@@ -1218,3 +1218,25 @@ describe("validateRichSpec and stateValueFits regressions", () => {
     expect(stateValueFits(floatDomain, 0.3001)).toBe(false);
   });
 });
+
+it("rejects tones when format is omitted and rejects segmented layout", () => {
+  expect(() =>
+    parseRichSpec(
+      spec({
+        type: "table",
+        columns: [{ key: "s", label: "S", tones: { ok: "success" } }],
+        rows: [],
+      }),
+    ),
+  ).toThrow(/tones require format: status/);
+  expect(() =>
+    parseRichSpec(
+      spec({
+        type: "segmented",
+        stateKey: "seg",
+        layout: "row",
+        options: [{ label: "A", value: "a" }],
+      }),
+    ),
+  ).toThrow(/layout is only valid on radio/);
+});

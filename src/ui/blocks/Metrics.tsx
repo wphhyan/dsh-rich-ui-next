@@ -7,37 +7,46 @@ import type {
   StatusNode,
   Scalar,
 } from "../../core/schema";
-import { t } from "../i18n";
+import { localeTag, t } from "../i18n";
 import { resolveIcon } from "../icons";
 
 /** Grouping starts at five digits so a year (2014) never becomes "2 014".
  * Small values keep significant digits: rounding 0.001 to 0 turns a real
  * metric into a fake zero. */
-const FORMAT_SIGNIFICANT = new Intl.NumberFormat("en-US", {
-  maximumSignificantDigits: 3,
-});
-const FORMAT_GROUPED = new Intl.NumberFormat("en-US", {
-  maximumFractionDigits: 2,
-  useGrouping: true,
-});
-const FORMAT_PLAIN = new Intl.NumberFormat("en-US", {
-  maximumFractionDigits: 2,
-  useGrouping: false,
-});
-const FORMAT_ONE_DECIMAL = new Intl.NumberFormat("en-US", {
-  maximumFractionDigits: 1,
-});
+let cachedLocale = "";
+let formatters = makeFormatters("en-US");
+function makeFormatters(locale: string) {
+  return {
+    significant: new Intl.NumberFormat(locale, { maximumSignificantDigits: 3 }),
+    grouped: new Intl.NumberFormat(locale, {
+      maximumFractionDigits: 2,
+      useGrouping: true,
+    }),
+    plain: new Intl.NumberFormat(locale, {
+      maximumFractionDigits: 2,
+      useGrouping: false,
+    }),
+    oneDecimal: new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }),
+  };
+}
+function activeFormatters() {
+  const locale = localeTag();
+  if (locale !== cachedLocale) {
+    cachedLocale = locale;
+    formatters = makeFormatters(locale);
+  }
+  return formatters;
+}
 
 export function formatNumber(value: number): string {
   if (!Number.isFinite(value)) return "—";
   const normalized = value === 0 ? 0 : value;
   const magnitude = Math.abs(normalized);
+  const fmt = activeFormatters();
   if (magnitude > 0 && magnitude < 1e-4) return normalized.toExponential(2);
   if (magnitude > 0 && magnitude < 0.01)
-    return FORMAT_SIGNIFICANT.format(normalized);
-  return (magnitude >= 10000 ? FORMAT_GROUPED : FORMAT_PLAIN).format(
-    normalized,
-  );
+    return fmt.significant.format(normalized);
+  return (magnitude >= 10000 ? fmt.grouped : fmt.plain).format(normalized);
 }
 
 export function formatValue(value: Scalar): string {
@@ -72,7 +81,7 @@ export const Stat = React.memo(function Stat({
       ? delta === null || delta === undefined || delta === ""
         ? ""
         : String(delta)
-      : `${numeric > 0 ? "+" : numeric < 0 ? "−" : ""}${FORMAT_ONE_DECIMAL.format(Math.abs(numeric))}%`;
+      : `${numeric > 0 ? "+" : numeric < 0 ? "−" : ""}${activeFormatters().oneDecimal.format(Math.abs(numeric))}%`;
   return (
     <article className="ru-stat" data-tone={tone}>
       <header>

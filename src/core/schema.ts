@@ -277,14 +277,20 @@ export interface CheckboxNode extends NodeBase {
   stateKey: string;
   label: string;
 }
-export interface RadioNode extends NodeBase {
-  type: "radio" | "segmented";
+interface ChoiceBase extends NodeBase {
   stateKey: string;
   label?: string;
-  /** `column` renders one option per row, like a navigable list. */
-  layout?: "row" | "column";
   options: { label: string; value: Scalar }[];
 }
+export type RadioNode = ChoiceBase &
+  (
+    | {
+        type: "radio";
+        /** `column` renders one option per row, like a navigable list. */
+        layout?: "row" | "column";
+      }
+    | { type: "segmented"; layout?: never }
+  );
 export interface SliderNode extends NodeBase {
   type: "slider";
   stateKey: string;
@@ -1763,7 +1769,7 @@ export function parseRichSpec(input: unknown): RichSpec {
                 fail(`${cp}.tone: tone requires format: progress`);
             }
             if (p.tones !== undefined) {
-              if (p.format !== undefined && p.format !== "status")
+              if (p.format !== "status")
                 fail(`${cp}.tones: tones require format: status`);
               const tones = obj(p.tones, `${cp}.tones`);
               const entries = Object.entries(tones);

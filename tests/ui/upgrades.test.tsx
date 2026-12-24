@@ -371,6 +371,11 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
     expect(exprHelp.valid).toBe(true);
     expect(String(exprHelp.help)).toContain("coalesce");
     expect(tool.presentCall?.({ helpFor: "chart" })).toContain("chart");
+    const trimmed = await tool.execute({ helpFor: "  Chart  " }, {});
+    expect(trimmed.valid).toBe(true);
+    const unknown = await tool.execute({ helpFor: "unknown-topic" }, {});
+    expect(unknown.valid).toBe(false);
+    expect(String(unknown.error)).toContain("Unknown topic");
   });
 
   it("respects DSH 0.3 plugin config promptMode (default/on-demand/off) and validateTool flag", () => {

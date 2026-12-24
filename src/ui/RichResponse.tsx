@@ -51,7 +51,7 @@ import { SortableTable } from "./blocks/Table";
 import { Layers } from "./blocks/Layers";
 import { InputField } from "./blocks/Field";
 import { Audio, Video } from "./blocks/Media";
-import { t } from "./i18n";
+import { t, localeTag } from "./i18n";
 import "./rich-ui.css";
 
 const TONE_ICONS = {
@@ -321,8 +321,9 @@ export function RichResponse({
     } catch (error) {
       flashNotice(
         `${t("actionFailed", {
-          reason: error instanceof Error ? error.message : "calculation error",
-        })}.`,
+          reason:
+            error instanceof Error ? error.message : t("calculationError", {}),
+        })}${localeTag() === "zh-CN" ? "。" : "."}`,
       );
     }
   };
@@ -547,7 +548,9 @@ export function RichResponse({
               <span>
                 {n.label}
                 <output>
-                  {Number(state[n.stateKey] ?? n.min).toLocaleString("en-US")}
+                  {Number(state[n.stateKey] ?? n.min).toLocaleString(
+                    localeTag(),
+                  )}
                 </output>
               </span>
               <input
