@@ -1,7 +1,7 @@
 # DSH 集成契约（dsh-rich-ui-next）
 
 本文记录插件与 DeepSeek Harness（DSH）之间的接口，对应当前验证目标
-**DSH 0.3.0-rc.4**（桌面端 `0.3.0-rc.4`；CLI/Web 同样适用 `0.3.x` 契约）。
+**DSH 0.3.0-rc.5**（桌面端 `0.3.0-rc.5`，`cordis 4.2.1`、`schemastery 3.20.1`、`react ^19.3.1`；CLI/Web 同样适用 `0.3.x` 契约）。
 改适配前先读本文与 [DEVELOPMENT.md](./DEVELOPMENT.md)。
 
 ## 定位
@@ -126,8 +126,9 @@ window.__ModuleLoader__.load({
 - `sessions` 在模块 `inject` 里声明，直接 `ctx.sessions…` 使用。
 - 可选能力一律按需注入：
   - `ctx.inject(["sidebarRight"], cb)` → `injected.get("sidebarRight")`
-    得到右侧栏控制器（`openTab(kind, { params })`）。
+    得到右侧栏控制器（优先调用会话级 `openTabIn(sessionId, kind, { params })`，失败或缺失时回退到 `openTab(kind, { params })`）。
   - `ctx.inject(["slots"], cb)` → `injected.get("slots")` 注册
+    `conversation.chat.markdown.fence`（`key: "rich-ui"`、`id: "dsh-rich-ui-next/fence"`，原生围栏 HOC 层，见下节）、
     `sidebar.right.pane.tab` / `sidebar.right.pane.tab.title`
     （`slots.inject(name, fn)` + `slots.register({name,key,inject}, comp)`），
     以及 `plugins.row.config`（`key: "dsh-rich-ui-next#rich-ui-next"`，
@@ -138,16 +139,28 @@ window.__ModuleLoader__.load({
     `{ id, kind, keepMounted, title }`。
 - 缺任何一个都降级为页内抽屉/无右侧栏，不抛错。
 
-### DOM 渲染（不替换宿主组件）
+### 原生围栏渲染槽（`conversation.chat.markdown.fence`，DSH 0.3.0-rc.5+）
+
+DSH `0.3.0-rc.5` 在聊天视图中提供了 `conversation.chat.markdown.fence`（`kind: 'hoc'`、`scope: 'session'`，`entryKey: fence.lang`）：
+
+- 注册入口：`src/host/fence-slot.tsx` 的 `installFenceSlot()`，选项为
+  `{ name: "conversation.chat.markdown.fence", key: "rich-ui", id: "dsh-rich-ui-next/fence", inject: (sessionId) => ({ sessionId }) }`。
+- **与 DOM 兜底互斥**：所有渲染分支（包括流式未完成时透传的 `children`、推理块回退与异常边界回退）都包裹在 `[data-rich-ui-fence-slot]` 内；`installDomRenderer` 的 `own` 选择器同时排除 `[data-rich-ui-root], [data-rich-ui-fence-slot]`，避免重复渲染或隐藏宿主围栏。
+- **推理块排除**：位于 `[data-variant="think"]` 或 `[data-chat-group-part="reasoning"]` 内的围栏直接透传 `children`，不渲染交互卡片。
+- **React 18 / 19 兼容**：流式预览态通过 ref 的 `setAttribute("inert", "")` / `removeAttribute("inert")` 切换 `inert`，避免 React 18（单测）与 React 19（宿主运行时）的 JSX prop 差异。
+- **动作与持久化**：复用 `actionHandler(ctx, sessionId)` 与 `contentPersistenceKey(code, sessionId)`；实体详情打开优先调用 `sidebarRight.openTabIn(sessionId, ...)`。
+
+### DOM 渲染（老宿主与无语言标签围栏兜底）
 
 - 候选代码块：`.md-code-block, .code-block, .code-block-small`，以及
   `[data-code-block-content]` 的父元素。
 - 只认 `[data-chat-flow-kind="assistant-step"]` 内的块，跳过
-  `[data-rich-ui-root]` 内部。
+  `[data-rich-ui-root], [data-rich-ui-fence-slot]` 内部。
 - 语言标签来自 `[data-code-block-banner]`（DSH 0.3 是
   `<div data-code-block-banner><div …>{lang}</div>…`），或没有 banner
   时取非 body 的直属子元素文本。
-- 语言是单个 token 时只有 `rich-ui` 才认领；标签为空/非 token（如未识别
+- 语言是单个 token 时只有 `rich-ui` 才认领（德语界面 `"Codeblock"` 与
+  `"code"` 视为通用标题）；标签为空/非 token（如未识别
   语言显示的 “Code block”）时按荷载形状判断：`{` 开头、
   `version === 1` 且 `nodes` 为数组。
 - 流式（`[data-streaming]` 祖先）时用 `src/host/partial.ts` 只渲染已闭合
@@ -181,8 +194,11 @@ window.__ModuleLoader__.load({
 ## 版本兼容
 
 - DSH 0.3.x：`systemPrompt.section` 的 provider 形式可用；
-  `tools.get(name, scope)` 按作用域过滤（已在 0.3.0-rc.3 / 0.3.0-rc.4 实测）。
+  `tools.get(name, scope)` 按作用域过滤（已在 0.3.0-rc.3 / 0.3.0-rc.4 / 0.3.0-rc.5 实测）。
   老宿主没有 `tools.get` 或尚无工具根时回退为“工具可用”。
+- DSH 0.3.0-rc.5：原生支持 `conversation.chat.markdown.fence` 围栏 HOC
+  槽与 `sidebarRight.openTabIn`（均已在客户端按可选能力接入，兼容老版本
+  与无语言标签代码块）。
 - DSH 0.3.0-rc.3：Chat 预设只放行 `web_search`/`web_fetch`，按上文
   作用域判断处理（实测：标准模式 1 轮 4 步含校验调用；Chat 模式 1 轮
   1 步、轨迹无工具调用，rich-ui 仍渲染）。

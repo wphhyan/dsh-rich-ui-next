@@ -38,7 +38,7 @@ npm run check          # build + build:plugin + test + 浏览器端测试（Dock
 
 本仓库是 [kyoukisu/dsh-rich-ui](https://github.com/kyoukisu/dsh-rich-ui)
 （v0.6.2，MIT）的 fork。`package.json` 声明 `engines.dsh:
->=0.2.2-rc.1 <0.4.0`；当前验证目标与主要适配版本是 DSH `0.3.0-rc.4`
+>=0.2.2-rc.1 <0.4.0`；当前验证目标与主要适配版本是 DSH `0.3.0-rc.5`
 （其他 0.3.x 未逐一实测，升级 DSH 后按“改 DSH 适配”核对）。
 
 ## 目录地图
@@ -64,6 +64,7 @@ src/
   host/
     index.ts           宿主插件：apply(ctx, config)、buildSection、buildValidateTool、Config
     client.tsx         客户端插件：apply(ctx)、DOM 扫描 installDomRenderer、动作/会话
+    fence-slot.tsx     DSH 0.3.0-rc.5+ 原生围栏渲染槽（conversation.chat.markdown.fence）
     partial.ts         流式前缀解析（只渲染已闭合的完整节点，不修 JSON）
     entity-tab.tsx     右侧栏实体详情页（slots + sidebarRightTabs）
     settings-page.tsx  DSH 0.3 插件页配置表单（plugins.row.config + configForms）
@@ -266,8 +267,9 @@ DSH 0.3.0-rc.3 起 Chat 预设的 `tool-registry-native` 只放行
 - 客户端 `export const inject = ["sessions"]`；用到宿主服务必须先声明
   或通过 `ctx.inject([...], cb)` 按需注入，否则 DSH 0.3 的 Cordis 会因
   未声明访问而报错。
-- 可选能力（`sidebarRight`、`slots`、`sidebarRightTabs`）一律用
-  `ctx.inject` + `injected.get(name)` 读取，缺失时降级（页内抽屉/无右侧栏）。
+- 可选能力（`sidebarRight`、`slots`、`sidebarRightTabs`、`configForms`）一律用
+  `ctx.inject` + `injected.get(name)` 读取，缺失时降级（页内抽屉/无右侧栏/DOM 兜底）。
+- 在 DSH `0.3.0-rc.5+` 上优先通过 `conversation.chat.markdown.fence`（`key: "rich-ui"`）渲染围栏，所有分支包在 `[data-rich-ui-fence-slot]` 中与 DOM 兜底互斥；实体侧栏优先用 `sidebarRight.openTabIn(sessionId, ...)`。
 - 构建产物必须保持 `window.__ModuleLoader__.load({ id, factory(require) {
   … return module.exports } })` 形状，外部模块只有
   `react`、`react/jsx-runtime`、`react-dom`、`react-dom/client`

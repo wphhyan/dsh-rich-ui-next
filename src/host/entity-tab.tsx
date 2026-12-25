@@ -103,6 +103,11 @@ export interface SidebarHost {
   };
   sidebarRight?: {
     openTab(kind: string, options?: { params?: unknown }): void;
+    openTabIn?(
+      sessionId: string,
+      kind: string,
+      options?: { params?: unknown },
+    ): void;
   };
 }
 
@@ -119,12 +124,23 @@ export function openEntityInSidebar(
   sessionId?: string,
 ): boolean {
   const sidebar = ctx.sidebarRight;
-  if (!sidebar?.openTab) return false;
+  if (!sidebar?.openTab && !sidebar?.openTabIn) return false;
   // Never open a tab whose body is not registered: the host would show its
   // empty-pane fallback. Returning false keeps the in-page drawer instead.
   if (isReady && !isReady()) return false;
+  const options = { params: { entity, entities } };
+  if (sessionId && typeof sidebar.openTabIn === "function") {
+    try {
+      sidebar.openTabIn(sessionId, ENTITY_TAB_KIND, options);
+      rememberEntity(entity, entities, sessionId);
+      return true;
+    } catch {
+      // Fall back to openTab when the host refuses openTabIn for this session.
+    }
+  }
+  if (typeof sidebar.openTab !== "function") return false;
   try {
-    sidebar.openTab(ENTITY_TAB_KIND, { params: { entity, entities } });
+    sidebar.openTab(ENTITY_TAB_KIND, options);
     rememberEntity(entity, entities, sessionId);
     return true;
   } catch {

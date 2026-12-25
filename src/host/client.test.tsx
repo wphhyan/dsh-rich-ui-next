@@ -8,6 +8,7 @@ import {
   fenceSessionId,
   fencePersistenceKey,
   installDomRenderer,
+  isRichFence,
   parseFence,
   parseFenceResult,
   type ClientContext,
@@ -577,5 +578,28 @@ describe("session ownership and optional service resilience", () => {
       warn.mockRestore();
       clean.remove();
     }
+  });
+
+  it("treats German 'Codeblock' banner title as generic in DOM fallback mode while rejecting real languages", () => {
+    const makeBlock = (label: string, payload: string) => {
+      const source = document.createElement("div");
+      source.className = "md-code-block";
+      const banner = document.createElement("div");
+      banner.setAttribute("data-code-block-banner", "");
+      const title = document.createElement("span");
+      title.textContent = label;
+      banner.append(title);
+      const body = document.createElement("pre");
+      body.textContent = payload;
+      source.append(banner, body);
+      return { source, body };
+    };
+    const payload = JSON.stringify(sample);
+    const deBlock = makeBlock("Codeblock", payload);
+    expect(isRichFence(deBlock.source, deBlock.body, payload)).toBe(true);
+    const jsonBlock = makeBlock("json", payload);
+    expect(isRichFence(jsonBlock.source, jsonBlock.body, payload)).toBe(false);
+    const tsBlock = makeBlock("typescript", payload);
+    expect(isRichFence(tsBlock.source, tsBlock.body, payload)).toBe(false);
   });
 });

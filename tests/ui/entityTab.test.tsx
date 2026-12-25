@@ -43,6 +43,41 @@ describe("native entity tab", () => {
     });
   });
 
+  it("prefers sidebarRight.openTabIn when sessionId is known and falls back to openTab", () => {
+    const openTab = vi.fn();
+    const openTabIn = vi.fn();
+    expect(
+      openEntityInSidebar(
+        { sidebarRight: { openTab, openTabIn } },
+        one,
+        [one, two],
+        undefined,
+        "sess-1",
+      ),
+    ).toBe(true);
+    expect(openTabIn).toHaveBeenCalledWith("sess-1", ENTITY_TAB_KIND, {
+      params: { entity: one, entities: [one, two] },
+    });
+    expect(openTab).not.toHaveBeenCalled();
+
+    const failingOpenTabIn = vi.fn(() => {
+      throw new Error("tab refused");
+    });
+    expect(
+      openEntityInSidebar(
+        { sidebarRight: { openTab, openTabIn: failingOpenTabIn } },
+        one,
+        [one, two],
+        undefined,
+        "sess-1",
+      ),
+    ).toBe(true);
+    expect(failingOpenTabIn).toHaveBeenCalledTimes(1);
+    expect(openTab).toHaveBeenCalledWith(ENTITY_TAB_KIND, {
+      params: { entity: one, entities: [one, two] },
+    });
+  });
+
   it("declines without a column and when the host throws", () => {
     expect(openEntityInSidebar({}, one, [one])).toBe(false);
     expect(

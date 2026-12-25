@@ -16,6 +16,11 @@ import {
   type SettingsPageHandle,
   type SettingsSlotRegistry,
 } from "./settings-page";
+import {
+  installFenceSlot,
+  type FenceSlotHandle,
+  type FenceSlotRegistry,
+} from "./fence-slot";
 import { hasStreamingRichHeader, parseStreamingSpec } from "./partial.ts";
 import {
   assertSafeJsonKey,
@@ -38,6 +43,11 @@ export interface ClientContext {
   /** Native right column; absent on hosts without it, which keeps the drawer. */
   sidebarRight?: {
     openTab(kind: string, options?: { params?: unknown }): void;
+    openTabIn?(
+      sessionId: string,
+      kind: string,
+      options?: { params?: unknown },
+    ): void;
   };
   /** Dynamic service lookup (in Cordis returns a Fiber with `.dispose()`). */
   inject?(
@@ -51,8 +61,10 @@ export type ActionHandler = (
 ) => void;
 
 const surfaces = ".md-code-block, .code-block, .code-block-small";
-const own = "[data-rich-ui-root]";
-const maxSourceLength = 256_000;
+const own = "[data-rich-ui-root], [data-rich-ui-fence-slot]";
+export const MAX_FENCE_SOURCE_LENGTH = 256_000;
+const maxSourceLength = MAX_FENCE_SOURCE_LENGTH;
+const GENERIC_BANNER_TOKENS = new Set(["codeblock", "code"]);
 
 export type FenceResult =
   { spec: RichSpec; error?: undefined } | { spec?: undefined; error: string };
@@ -79,7 +91,7 @@ export function parseFence(raw: string): RichSpec | null {
   return parseFenceResult(raw).spec ?? null;
 }
 
-class RenderBoundary extends Component<
+export class RenderBoundary extends Component<
   {
     children: ReactNode;
     onFailure: () => void;
@@ -158,6 +170,24 @@ export function fenceOwnerKey(source: HTMLElement): string | undefined {
   return ordinal >= 0 ? `${anchor}\u0000${ordinal}` : undefined;
 }
 
+/** Stable content-hash persistence key shared by DOM fallback and native fence slot. */
+export function contentPersistenceKey(
+  raw: string,
+  sessionId?: string,
+): string | undefined {
+  if (!sessionId) return undefined;
+  let hash = 2166136261;
+  for (let i = 0; i < raw.length; i++)
+    hash = Math.imul(hash ^ raw.charCodeAt(i), 16777619);
+  return JSON.stringify([
+    "rich-ui",
+    sessionId,
+    "content",
+    raw.length,
+    (hash >>> 0).toString(16),
+  ]);
+}
+
 /** Stable scope identity; schema/content-version hashing remains the renderer's job. */
 export function fencePersistenceKey(
   source: HTMLElement,
@@ -176,16 +206,7 @@ export function fencePersistenceKey(
       source.querySelector("pre") ??
       source.querySelector("[data-code-block-content]")
     )?.textContent ?? "";
-  let hash = 2166136261;
-  for (let i = 0; i < raw.length; i++)
-    hash = Math.imul(hash ^ raw.charCodeAt(i), 16777619);
-  return JSON.stringify([
-    "rich-ui",
-    sessionId,
-    "content",
-    raw.length,
-    (hash >>> 0).toString(16),
-  ]);
+  return contentPersistenceKey(raw, sessionId);
 }
 
 function bannerLanguageLabel(source: HTMLElement, body: HTMLElement): string {
@@ -234,7 +255,8 @@ export function isRichFence(
 ): boolean {
   const label = bannerLanguageLabel(source, body);
   const token = label.toLowerCase();
-  if (/^[a-z0-9+#._-]{1,24}$/.test(token)) return token === "rich-ui";
+  if (/^[a-z0-9+#._-]{1,24}$/.test(token) && !GENERIC_BANNER_TOKENS.has(token))
+    return token === "rich-ui";
   const payload = raw.trimStart();
   if (!payload.startsWith("{") || payload.length > maxSourceLength)
     return false;
@@ -589,6 +611,7 @@ export function apply(ctx: ClientContext): () => void {
   );
   let entityTab: EntityTabHandle | undefined;
   let settingsPage: SettingsPageHandle | undefined;
+  let fenceSlot: FenceSlotHandle | undefined;
   let seat: Disposable;
   try {
     seat = ctx.inject?.(["sidebarRight"], (injected) => {
@@ -625,6 +648,8 @@ export function apply(ctx: ClientContext): () => void {
       entityTab = undefined;
       settingsPage?.dispose();
       settingsPage = undefined;
+      fenceSlot?.dispose();
+      fenceSlot = undefined;
       try {
         entityTab = installEntityTab(
           {
@@ -645,11 +670,23 @@ export function apply(ctx: ClientContext): () => void {
       } catch (error) {
         console.warn("[rich-ui] settings page unavailable", error);
       }
+      try {
+        fenceSlot = installFenceSlot(
+          ctx,
+          slots as unknown as FenceSlotRegistry,
+          () => services.sidebar,
+          () => entityTab?.ready() ?? false,
+        );
+      } catch (error) {
+        console.warn("[rich-ui] markdown fence slot unavailable", error);
+      }
       return () => {
         entityTab?.dispose();
         entityTab = undefined;
         settingsPage?.dispose();
         settingsPage = undefined;
+        fenceSlot?.dispose();
+        fenceSlot = undefined;
       };
     });
   } catch (error) {
@@ -663,6 +700,8 @@ export function apply(ctx: ClientContext): () => void {
     entityTab = undefined;
     settingsPage?.dispose();
     settingsPage = undefined;
+    fenceSlot?.dispose();
+    fenceSlot = undefined;
     dispose();
   };
 }
