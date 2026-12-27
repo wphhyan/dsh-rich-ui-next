@@ -1,0 +1,589 @@
+/* Entity list ------------------------------------------------------------- */
+
+.ru-entity-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ru-border);
+  border-radius: 14px;
+  background: var(--ru-bg);
+  overflow: hidden;
+}
+.ru-entity-rows > li + li {
+  border-top: 1px solid var(--ru-border);
+}
+.ru-entity-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  transition: background 120ms ease;
+}
+.ru-entity-row:hover {
+  background: var(--ru-surface);
+}
+.ru-poster-thumb {
+  flex-shrink: 0;
+  width: 52px;
+  height: 74px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: var(--ru-surface);
+  border: 1px solid var(--ru-border);
+}
+.ru-entity-row-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.ru-entity-row-meta > strong {
+  font-size: 14.5px;
+  font-weight: 620;
+  line-height: 1.35;
+  color: var(--ru-ink);
+}
+.ru-entity-row-meta > span:not(.ru-eyebrow):not(.ru-entity-badge) {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ru-caption-ink);
+}
+.ru-entity-row-meta > .ru-entity-row-description {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--ru-ink-soft);
+  line-height: 1.55;
+}
+.ru-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ru-caption-ink);
+}
+.ru-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ru-meta-item + .ru-meta-item::before {
+  content: "·";
+  margin-right: 2px;
+  color: var(--ru-faint);
+}
+.ru-entity-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.6;
+  width: fit-content;
+  color: var(--ru-success);
+  background: var(--ru-success-soft);
+}
+.ru-entity-badge[data-tone="warning"] {
+  color: var(--ru-warning);
+  background: var(--ru-warning-soft);
+}
+.ru-entity-badge[data-tone="danger"] {
+  color: var(--ru-danger);
+  background: var(--ru-danger-soft);
+}
+.ru-entity-badge[data-tone="accent"] {
+  color: var(--ru-accent);
+  background: var(--ru-accent-soft);
+}
+.ru-entity-badge[data-tone="info"] {
+  color: var(--ru-info);
+  background: var(--ru-info-soft);
+}
+.ru-entity-row > svg {
+  flex-shrink: 0;
+  color: var(--ru-faint);
+}
+
+/* Carousel and cards ------------------------------------------------------ */
+
+.ru-carousel {
+  min-width: 0;
+  position: relative;
+}
+.ru-carousel-controls {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ru-space-2);
+  margin-bottom: var(--ru-space-3);
+}
+.ru-carousel-controls button,
+.ru-detail-top button {
+  border: 1px solid var(--ru-border);
+  background: var(--ru-bg);
+  height: 30px;
+  width: 30px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--ru-muted);
+}
+.ru-carousel-controls button:hover,
+.ru-detail-top button:hover {
+  background: var(--ru-surface);
+  color: var(--ru-ink);
+}
+.ru-carousel-track {
+  display: flex;
+  gap: var(--ru-space-4);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+  padding-bottom: 6px;
+}
+.ru-carousel-track > * {
+  flex: 0 0 min(280px, 78vw);
+  scroll-snap-align: start;
+}
+.ru-entity-card {
+  padding: 0;
+  border: 1px solid var(--ru-border);
+  background: var(--ru-bg);
+  border-radius: var(--ru-radius);
+  overflow: hidden;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  transition:
+    border-color 140ms ease,
+    transform 140ms ease,
+    box-shadow 140ms ease;
+  min-width: 0;
+}
+.ru-entity-card:hover {
+  border-color: var(--ru-border-strong);
+  transform: translateY(-2px);
+  box-shadow: var(--ru-shadow);
+}
+/* The frame owns the cap. Putting max-height on the replaced element itself
+   lets the browser shrink its used width to keep the 2:3 ratio, which leaves a
+   blank strip beside the cover on some mobile engines. */
+.ru-poster-frame {
+  display: block;
+  flex-shrink: 0;
+  width: 100%;
+  max-height: 300px;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  background: var(--ru-surface);
+}
+.ru-poster {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  max-height: none;
+  object-fit: cover;
+  background: var(--ru-surface);
+}
+.ru-entity-meta {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--ru-space-3) var(--ru-space-3) var(--ru-space-4);
+}
+.ru-entity-meta > strong {
+  font-size: 15.5px;
+  font-weight: 620;
+  line-height: 1.3;
+  color: var(--ru-ink);
+}
+.ru-entity-meta > span:not(.ru-eyebrow) {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ru-caption-ink);
+}
+.ru-entity-meta > .ru-entity-description {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--ru-ink-soft);
+  line-height: 1.55;
+}
+.ru-entity-open {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 6px;
+  color: var(--ru-ink) !important;
+  font-weight: 550;
+  font-size: 12px !important;
+}
+
+/* Detail panel ------------------------------------------------------------ */
+
+.ru-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  justify-content: flex-end;
+}
+.ru-overlay.ru-modal {
+  background: rgb(0 0 0 / 42%);
+  backdrop-filter: blur(2px);
+}
+.ru-overlay.ru-drawer {
+  background: transparent;
+  pointer-events: none;
+}
+.ru-drawer > .ru-detail {
+  pointer-events: auto;
+  border-left: 1px solid var(--ru-border);
+  box-shadow: -16px 0 48px rgb(0 0 0 / 8%);
+}
+[data-theme="dark"] .ru-drawer > .ru-detail,
+body[data-ds-dark-theme] .ru-drawer > .ru-detail {
+  box-shadow: -16px 0 48px rgb(0 0 0 / 36%);
+}
+.ru-detail {
+  width: min(520px, 100%);
+  height: 100dvh;
+  background: var(--ru-bg);
+  color: var(--ru-ink);
+  overflow: auto;
+  overscroll-behavior: contain;
+  animation: ru-enter 0.2s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.ru-detail-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: color-mix(in srgb, var(--ru-bg) 88%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--ru-border);
+}
+.ru-detail-gallery {
+  background: var(--ru-surface);
+  padding: 14px 14px 10px;
+  position: relative;
+}
+/* Two portrait photos share the panel width; the dots sit on the image. */
+.ru-detail-gallery-pair {
+  padding: 0;
+}
+.ru-detail-gallery-pair .ru-detail-page {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+}
+.ru-detail-gallery-pair .ru-detail-photo {
+  height: auto;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 0;
+}
+.ru-detail-photo {
+  width: 100%;
+  height: 288px;
+  object-fit: contain;
+  display: block;
+  border-radius: 10px;
+}
+.ru-detail-dots {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 1px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ru-bg) 72%, transparent);
+  backdrop-filter: blur(8px);
+}
+.ru-detail-dots button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+}
+.ru-detail-dots button::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ru-muted);
+  opacity: 0.55;
+}
+.ru-detail-dots button[aria-pressed="true"]::after {
+  background: var(--ru-ink);
+  opacity: 1;
+}
+/* Long galleries: a dot per page would overflow the panel, so swap the strip
+   for arrows and a counter. Two photos still share one page. */
+.ru-detail-pager {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ru-bg) 72%, transparent);
+  backdrop-filter: blur(8px);
+}
+.ru-detail-pager button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ru-ink);
+  display: grid;
+  place-items: center;
+}
+.ru-detail-pager button:hover:not(:disabled) {
+  background: var(--ru-surface-2);
+}
+.ru-detail-pager button:disabled {
+  opacity: 0.35;
+}
+.ru-detail-pager output {
+  min-width: 38px;
+  text-align: center;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ru-ink);
+}
+.ru-detail-body {
+  padding: 22px 24px 32px;
+}
+.ru-detail-body h2 {
+  margin: 0 0 4px;
+  font-size: 26px;
+  line-height: 1.25;
+  letter-spacing: -0.024em;
+  font-weight: 650;
+  outline: none;
+}
+.ru-detail-subtitle {
+  font-size: 13.5px;
+  color: var(--ru-ink-soft);
+  margin-bottom: 14px !important;
+}
+.ru-detail-body > p {
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ru-ink-soft);
+}
+.ru-detail-badge {
+  margin-top: 12px;
+}
+.ru-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 20px 0 0;
+  background: var(--ru-border);
+  border: 1px solid var(--ru-border);
+  border-radius: 11px;
+  overflow: hidden;
+}
+.ru-facts > div {
+  background: var(--ru-bg);
+  padding: 10px 12px;
+}
+/* An odd fact count fills the last row instead of leaving a tinted hole. */
+.ru-facts > div:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.ru-facts dt {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ru-muted);
+  margin-bottom: 2px;
+}
+.ru-facts dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ru-ink);
+}
+.ru-detail-body section {
+  margin-top: 26px;
+}
+.ru-cast {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 2px;
+  list-style: none;
+  overflow-x: auto;
+}
+.ru-cast > li {
+  flex: 1 1 82px;
+  min-width: 0;
+  max-width: 120px;
+}
+.ru-cast-photo,
+.ru-cast-initial {
+  display: flex;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 9px;
+  object-fit: cover;
+  background: var(--ru-surface-2);
+}
+.ru-cast-initial {
+  align-items: center;
+  justify-content: center;
+  color: var(--ru-ink);
+  font-size: 24px;
+  font-weight: 620;
+}
+.ru-cast-copy {
+  display: block;
+  margin-top: 6px;
+  min-width: 0;
+}
+.ru-cast-copy strong,
+.ru-cast-copy small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ru-cast-copy strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ru-ink);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ru-cast-copy small {
+  font-size: 11px;
+  color: var(--ru-muted);
+}
+.ru-source {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--ru-border);
+  color: var(--ru-ink) !important;
+  text-decoration: none;
+  font-size: 13px;
+}
+.ru-source:last-of-type {
+  border-bottom: 0;
+}
+.rich-ui .ru-source {
+  text-decoration: none;
+}
+.rich-ui .ru-source:hover {
+  text-decoration: underline;
+}
+.ru-source > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ru-source small {
+  display: block;
+  color: var(--ru-muted);
+  font-size: 10.5px;
+}
+.ru-related {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--ru-border);
+  background: none;
+  padding: 11px 0;
+  text-align: left;
+  font-size: 13px !important;
+  color: var(--ru-ink);
+}
+.ru-related:last-of-type {
+  border-bottom: 0;
+}
+.ru-related:hover {
+  color: var(--ru-accent);
+}
+.ru-provenance {
+  font-size: 11px !important;
+  line-height: 1.6;
+  color: var(--ru-faint) !important;
+  margin-top: 26px !important;
+}
+.ru-sheet-handle {
+  display: block;
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ru-border-strong);
+  margin: 8px auto 0;
+}
+
+/* Status and errors ------------------------------------------------------- */
+
+.ru-evaluation-error {
+  color: var(--ru-danger);
+  background: var(--ru-danger-soft);
+  border: 1px solid color-mix(in srgb, var(--ru-danger) 26%, transparent);
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.ru-status {
+  font-size: 12px;
+  color: var(--ru-muted);
+}
+.ru-status:empty {
+  display: none;
+}
+
+@keyframes ru-enter {
+  from {
+    transform: translateX(24px);
+    opacity: 0.4;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}

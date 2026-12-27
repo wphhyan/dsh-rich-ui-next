@@ -1,6 +1,6 @@
 # Upgrade roadmap
 
-Status updated for **v1.2.1**. Items marked `[x]` are shipped and verified; see `README.md` and `PARITY.md` for user-facing details.
+Status updated for **v1.3.0**. Items marked `[x]` are shipped and verified; see `README.md` and `PARITY.md` for user-facing details.
 
 ## Phase 1 · v1.2.1 — Runtime hardening & release closure
 
@@ -17,10 +17,10 @@ Status updated for **v1.2.1**. Items marked `[x]` are shipped and verified; see 
 
 ## Phase 2 · v1.3.0 — React 19 toolchain & modularization
 
-- [ ] Upgrade `devDependencies` to React 19 / `@types/react@19` while keeping `peerDependencies: ">=18.0.0"`.
-- [ ] Split `src/core/schema.ts` into modular validators under `src/core/schema/`.
-- [ ] Split `src/ui/blocks/Chart.tsx` into modular renderers under `src/ui/blocks/chart/`.
-- [ ] Split and prune `src/ui/rich-ui.css` under `src/ui/styles/` with zero visual snapshot regressions.
+- [x] Upgrade `devDependencies` to React 19 (`19.3.1`) / `@types/react@19` / `lucide-react@0.475.0` while keeping `peerDependencies: ">=18.0.0"`.
+- [x] Split `src/core/schema.ts` into modular validators under `src/core/schema/`.
+- [x] Split `src/ui/blocks/Chart.tsx` into modular renderers under `src/ui/blocks/chart/`.
+- [x] Split `src/ui/rich-ui.css` under `src/ui/styles/` with byte-identical bundled CSS output (`64,336 B`, gzip `11,505 B`).
 
 ## Phase 3 · v1.4.0 — Chart UX & zero-dependency export
 

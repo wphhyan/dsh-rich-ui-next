@@ -1,0 +1,502 @@
+/* Rhythm ------------------------------------------------------------------ */
+
+.ru-response-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ru-space-5);
+  min-width: 0;
+}
+.ru-response-body > * {
+  min-width: 0;
+}
+.ru-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ru-space-3);
+}
+.ru-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  min-width: 0;
+}
+.ru-row > .ru-text {
+  min-width: 0;
+  flex: 1;
+}
+.ru-row > .ru-icon {
+  margin-top: 4px;
+}
+/* Semantic icon colour: the glyph carries meaning, so tone is a token, not a hex value. */
+.ru-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--ru-muted);
+}
+.ru-icon[data-tone="default"] {
+  color: var(--ru-ink);
+}
+.ru-icon[data-tone="muted"] {
+  color: var(--ru-muted);
+}
+.ru-icon[data-tone="success"] {
+  color: var(--ru-success);
+}
+.ru-icon[data-tone="warning"] {
+  color: var(--ru-warning);
+}
+.ru-icon[data-tone="danger"] {
+  color: var(--ru-danger);
+}
+.ru-icon[data-tone="info"] {
+  color: var(--ru-info);
+}
+.ru-icon[data-tone="accent"] {
+  color: var(--ru-accent);
+}
+.ru-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--ru-columns, 2), minmax(0, 1fr));
+  gap: var(--ru-space-4);
+}
+.ru-grid > .ru-section-title {
+  grid-column: 1 / -1;
+}
+.ru-card {
+  border: 1px solid var(--ru-border);
+  border-radius: var(--ru-radius);
+  padding: var(--ru-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ru-space-3);
+  min-width: 0;
+  background: var(--ru-bg);
+}
+.ru-card > .ru-card {
+  background: var(--ru-surface);
+  padding: var(--ru-space-3);
+}
+
+/* Text -------------------------------------------------------------------- */
+
+.ru-text {
+  overflow-wrap: anywhere;
+}
+.ru-body {
+  font-size: 15px;
+  line-height: 1.68;
+  color: var(--ru-ink);
+}
+.ru-title {
+  font-size: 21px;
+  line-height: 1.32;
+  letter-spacing: -0.02em;
+  font-weight: 620;
+  color: var(--ru-ink);
+}
+.ru-subtitle {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ru-ink);
+}
+.ru-caption {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ru-caption-ink);
+}
+.rich-ui code {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Consolas, monospace;
+  font-size: 0.9em;
+  background: var(--ru-surface);
+  border: 1px solid var(--ru-border);
+  padding: 1px 5px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.rich-ui .ru-row code,
+.rich-ui .ru-body code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ru-eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ru-muted);
+  font-weight: 600;
+}
+
+/* Divider ----------------------------------------------------------------- */
+
+.ru-divider {
+  position: relative;
+  height: 1px;
+  background: var(--ru-border);
+  margin: 4px 0;
+}
+.ru-divider:has(span) {
+  height: auto;
+  background: none;
+  margin: 16px 0 8px;
+}
+.ru-divider span {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--ru-bg);
+  padding-right: 10px;
+  color: var(--ru-muted);
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+}
+.ru-divider:has(span) span {
+  position: static;
+  display: block;
+  transform: none;
+  padding: 0;
+  background: none;
+  color: var(--ru-ink-soft);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.45;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+
+/* Buttons and fields ------------------------------------------------------ */
+
+.ru-button {
+  border: 1px solid var(--ru-border);
+  border-radius: 10px;
+  min-height: 38px;
+  padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  align-self: flex-start;
+  background: var(--ru-bg);
+  color: var(--ru-ink);
+  font-size: 13px !important;
+  font-weight: 560;
+  text-decoration: none;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+.ru-button:hover {
+  background: var(--ru-surface);
+}
+/* The generic link colour must not repaint a button that is an anchor. */
+.rich-ui a.ru-button {
+  color: var(--ru-ink);
+  text-decoration: none;
+}
+.rich-ui a.ru-button-primary {
+  color: var(--ru-bg);
+}
+.ru-button-primary {
+  background: var(--ru-ink);
+  border-color: var(--ru-ink);
+  color: var(--ru-bg) !important;
+}
+.ru-button-primary:hover {
+  background: var(--ru-ink);
+  opacity: 0.9;
+}
+.ru-button-ghost {
+  border-color: transparent;
+  background: transparent;
+}
+.ru-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--ru-muted);
+  min-width: 0;
+}
+.ru-field > span {
+  font-weight: 500;
+}
+.ru-field input:not([type="range"]),
+.ru-field select {
+  width: 100%;
+  min-height: 40px;
+  background: var(--ru-bg);
+  border: 1px solid var(--ru-border-strong);
+  border-radius: 9px;
+  padding: 8px 11px;
+  color: var(--ru-ink);
+  transition: border-color 120ms ease;
+}
+.ru-field input:not([type="range"]):focus,
+.ru-field select:focus {
+  border-color: var(--ru-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ru-accent) 18%, transparent);
+}
+.ru-field input[aria-invalid="true"] {
+  border-color: var(--ru-danger);
+  box-shadow: none;
+}
+.ru-field input[aria-invalid="true"]:focus {
+  border-color: var(--ru-danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ru-danger) 20%, transparent);
+}
+.ru-field-error {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ru-danger);
+}
+.ru-slider > span {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  color: var(--ru-ink);
+}
+.ru-slider output {
+  font-weight: 620;
+  color: var(--ru-ink);
+  font-variant-numeric: tabular-nums;
+}
+.ru-slider input[type="range"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 30px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+}
+.ru-slider input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ru-surface-2);
+}
+.ru-slider input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ru-surface-2);
+}
+/* A thumb filled with the surface colour disappeared into the track in dark
+   mode; the ink colour keeps it visible in both themes. */
+.ru-slider input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--ru-ink);
+  border: 2px solid var(--ru-bg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+}
+.ru-slider input[type="range"]::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ru-ink);
+  border: 2px solid var(--ru-bg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+}
+.ru-slider input[type="range"]:focus-visible {
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .ru-slider input[type="range"] {
+    appearance: auto;
+    -webkit-appearance: auto;
+  }
+}
+.ru-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--ru-ink-soft);
+}
+.ru-switch input {
+  appearance: none;
+  width: 36px;
+  height: 22px;
+  border-radius: 30px;
+  background: var(--ru-surface-2);
+  position: relative;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 150ms ease;
+  margin: 0;
+}
+.ru-switch input::after {
+  content: "";
+  display: block;
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  top: 2px;
+  left: 2px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+  transition: transform 150ms ease;
+}
+.ru-switch input:checked {
+  background: var(--ru-accent);
+}
+.ru-switch input:checked::after {
+  transform: translateX(14px);
+}
+.ru-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+  color: var(--ru-ink-soft);
+}
+.ru-checkbox input {
+  appearance: none;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  border: 1px solid var(--ru-border-strong);
+  border-radius: 5px;
+  background: var(--ru-bg);
+  cursor: pointer;
+}
+.ru-checkbox input:checked {
+  background: var(--ru-ink);
+  border-color: var(--ru-ink);
+}
+.ru-checkbox input:checked::after {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 9px;
+  margin: 2px auto 0;
+  border: solid var(--ru-bg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.ru-choice {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.ru-choice > legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--ru-muted);
+}
+.ru-row[data-columns] > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.ru-choice-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.ru-choice-options > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ru-choice-options input {
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  margin: 0;
+  border: 1px solid var(--ru-border-strong);
+  border-radius: 50%;
+  background: var(--ru-bg);
+  cursor: pointer;
+}
+.ru-choice-options input:checked {
+  border: 5px solid var(--ru-ink);
+}
+.ru-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  background: var(--ru-surface);
+  border-radius: 10px;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--ru-border);
+}
+.ru-segmented legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.ru-segmented .ru-row[data-columns] > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.ru-segmented .ru-choice-options {
+  gap: 3px;
+}
+.ru-segmented .ru-choice-options input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  border: 0;
+}
+.ru-segmented .ru-choice-options > label {
+  padding: 6px 13px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--ru-muted);
+  font-weight: 500;
+}
+.ru-segmented .ru-choice-options > label:has(input:checked) {
+  background: var(--ru-bg);
+  color: var(--ru-ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+}
+.ru-segmented .ru-choice-options > label:has(input:focus-visible) {
+  outline: 2px solid var(--ru-accent);
+  outline-offset: 2px;
+}
+
+/* Computed value ---------------------------------------------------------- */
+
+.ru-computed {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ru-computed > span {
+  color: var(--ru-muted);
+  font-size: 12px;
+}
+.ru-computed output {
+  font-size: 30px;
+  letter-spacing: -0.03em;
+  font-weight: 650;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--ru-ink);
+}

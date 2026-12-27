@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setRichUiLocale } from "../ui/i18n";
 import { RichResponse } from "../ui/RichResponse";
@@ -261,7 +261,11 @@ describe("settings-page slot & v1.0.4 regressions", () => {
   });
 
   it("scopes chart svg width rule to .ru-chart-canvas > svg so the copy icon does not stretch", () => {
-    const css = readFileSync("src/ui/rich-ui.css", "utf8");
+    const css = readdirSync("src/ui/styles")
+      .filter((f) => f.endsWith(".css"))
+      .sort()
+      .map((f) => readFileSync(`src/ui/styles/${f}`, "utf8"))
+      .join("\n");
     expect(css).toContain(".ru-chart-canvas > svg {");
     expect(css).not.toMatch(/\.ru-chart\s+svg\s*\{/);
   });

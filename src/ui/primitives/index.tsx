@@ -16,8 +16,8 @@ const focusable =
 /** Position against the visible viewport, including the area above a mobile keyboard. */
 function useViewportPlacement(
   open: boolean,
-  anchor: React.RefObject<HTMLElement>,
-  panel: React.RefObject<HTMLElement>,
+  anchor: React.RefObject<HTMLElement | null>,
+  panel: React.RefObject<HTMLElement | null>,
   preferAbove = false,
 ) {
   useLayoutEffect(() => {

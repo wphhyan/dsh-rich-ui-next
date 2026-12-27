@@ -1,13 +1,13 @@
-# Performance & bundle metrics · v1.2.1
+# Performance & bundle metrics · v1.3.0
 
-## Current production bundle footprint (v1.2.1)
+## Current production bundle footprint (v1.3.0)
 
 Measured directly from `npm run build:plugin` (`vite build --config vite.plugin.config.ts`) and guarded in `src/host/bundle.test.ts`:
 
 | Artifact | Raw size | Gzip size | Guard ceiling (gzip) | Notes |
 | --- | --- | --- | --- | --- |
-| `lib/host/client.js` | 239.75 kB (239,752 B) | 69.46 kB (69,461 B) | ≤ 80,000 B | Lazy-CJS bundle incl. embedded minified CSS (~64 kB) & 149 Lucide icons |
-| `lib/host/index.js` | 67.21 kB (67,210 B) | 17.03 kB (17,034 B) | ≤ 25,000 B | Unminified host ESM bundle (`promptMode`/`validateTool` volatile config) |
+| `lib/host/client.js` | 241.63 kB (241,626 B) | 70.64 kB (70,643 B) | ≤ 80,000 B | Lazy-CJS bundle incl. byte-identical inlined CSS (64,336 B / gzip 11,505 B) & 149 Lucide icons (`0.475.0`) |
+| `lib/host/index.js` | 64.77 kB (64,768 B) | 16.99 kB (16,992 B) | ≤ 25,000 B | Unminified host ESM bundle (`promptMode`/`validateTool` volatile config) |
 
 ## Streaming & lifecycle optimizations (v1.2.1)
 

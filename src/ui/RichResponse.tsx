@@ -226,7 +226,9 @@ export function RichResponse({
   const domains = React.useMemo(() => collectStateDomains(spec), [spec]);
   const [selected, setSelected] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
-  const noticeTimer = useRef<ReturnType<typeof setTimeout>>();
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const root = useRef<HTMLElement>(null);
   const closePanel = React.useCallback(() => setSelected(null), []);
   const flashNotice = React.useCallback((message: string) => {

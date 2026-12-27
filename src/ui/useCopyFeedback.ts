@@ -6,7 +6,7 @@ export type CopyState<K extends string> = K | "failed" | null;
  * copied, "failed" when the write was rejected, or null after the reset. */
 export function useCopyFeedback<K extends string = "default">(resetMs = 2200) {
   const [state, setState] = useState<CopyState<K>>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = async (key: K, text: string): Promise<boolean> => {
     let ok = false;

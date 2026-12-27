@@ -39,11 +39,10 @@ function lucideSubpathImports(): Plugin {
             }
             const [orig, alias] = part.split(/\s+as\s+/).map((s) => s.trim());
             const local = alias ?? orig!;
-            const file = `${toKebab(orig!)}.js`;
+            const kebab = toKebab(orig!);
+            const file = `${kebab}.js`;
             if (existsSync(resolve(iconsDir, file))) {
-              lines.push(
-                `import ${local} from "lucide-react/dist/esm/icons/${file}";`,
-              );
+              lines.push(`import ${local} from "lucide-react/icons/${kebab}";`);
             } else {
               keepRuntime.push(part);
             }

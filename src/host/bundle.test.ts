@@ -126,6 +126,7 @@ describe.skipIf(!existsSync("lib/host/client.js"))(
       expect(activeStyles()[0]!.textContent).not.toContain(
         "__DSH_RICH_UI_CSS_PLACEHOLDER__",
       );
+      expect(activeStyles()[0]!.textContent).not.toContain("@import");
 
       // Disposing removes the stylesheet so disabling leaves no stale CSS.
       dispose1();

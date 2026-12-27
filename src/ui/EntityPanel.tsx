@@ -18,7 +18,7 @@ export function EntityPanel({
   entities: Entity[];
   onClose: () => void;
   onSelect: (id: string) => void;
-  themeSource: React.RefObject<HTMLElement>;
+  themeSource: React.RefObject<HTMLElement | null>;
   detailMode: "drawer" | "modal";
 }) {
   const ref = useRef<HTMLElement>(null);
