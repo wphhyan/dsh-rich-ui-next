@@ -29,7 +29,7 @@ An assistant's claims about its own implementation are not authoritative specifi
 
 ## Deliberately not completed yet
 
-Automatic same-turn repair of an invalid emitted fence (pre-emit `rich_ui_validate` validation is implemented; a rejected fence still shows a local diagnostic card), safe isolated mini-app runtime, maps/provider integration, Mermaid/ER graphs (the linear `diagram` node is not a graph engine), entity data enrichment, writing artifacts, citations-to-document navigation and full fidelity measurements. Table filters, searchable entity lists, accordion, timeline, horizontal-bar charts and table Markdown/CSV export are implemented; they are no longer on this list. Live DSH desktop acceptance was completed on 2026-12-18 against DSH 0.3.0-rc.4 in both standard and Chat modes.
+Automatic same-turn repair of an invalid emitted fence (pre-emit `rich_ui_validate` validation is implemented; a rejected fence still shows a local diagnostic card), safe isolated mini-app runtime, maps/provider integration, Mermaid/ER graphs (the linear `diagram` node is not a graph engine), entity data enrichment, writing artifacts, citations-to-document navigation and full fidelity measurements. Table filters, searchable entity lists, accordion, timeline, horizontal-bar charts and table Markdown/CSV export are implemented; they are no longer on this list. Live DSH desktop acceptance was completed on 2026-12-18 against DSH 0.3.0-rc.4 and updated through v1.2.1 (DSH 0.3.0-rc.5 desktop verification, 0.4.0-rc.1 compatibility audit, native `conversation.chat.markdown.fence` slot with streaming signature throttling and anchor-isolated persistence, `volatile` live-updating config, and scoped `<style data-plugin>` mount/dispose lifecycle).
 
 ## Security boundaries
 

@@ -246,6 +246,136 @@ describe("buildConfigSchema resolution", () => {
     });
     expect(buildConfigSchema({ loader: invalid })).toBeUndefined();
   });
+
+  it("marks promptMode and validateTool volatile when schemastery supports it", () => {
+    const volatileCalls: string[] = [];
+    const makeVolatileNode = (kind: string, value?: unknown) => ({
+      kind,
+      value,
+      default(v: unknown) {
+        return { ...this, defaultValue: v };
+      },
+      description(d: string) {
+        return { ...this, descriptionText: d };
+      },
+      volatile() {
+        volatileCalls.push(kind);
+        return { ...this, isVolatile: true };
+      },
+    });
+    const fake = {
+      object: (shape: Record<string, unknown>) => ({ type: "object", shape }),
+      union: (items: unknown[]) => makeVolatileNode("union", items),
+      const: (v: unknown) => makeVolatileNode("const", v),
+      boolean: () => makeVolatileNode("boolean"),
+    };
+    const loader = Object.assign(() => fake, {
+      resolve: () => "/mock/schemastery.cjs",
+    });
+    const schema = buildConfigSchema({ loader }) as {
+      shape: {
+        promptMode: { isVolatile?: boolean };
+        validateTool: { isVolatile?: boolean };
+      };
+    };
+    expect(volatileCalls).toEqual(["union", "boolean"]);
+    expect(schema.shape.promptMode.isVolatile).toBe(true);
+    expect(schema.shape.validateTool.isVolatile).toBe(true);
+  });
+});
+
+describe("volatile config live reload", () => {
+  it("syncs promptMode and validateTool on loader/volatile-update and cleans up on dispose", () => {
+    let listener: ((paths?: readonly string[]) => void) | undefined;
+    const unsubscribeVolatile = vi.fn();
+    const disposeToolFns: ReturnType<typeof vi.fn>[] = [];
+    const disposePromptFns: ReturnType<typeof vi.fn>[] = [];
+    const registerTool = vi.fn(() => {
+      const fn = vi.fn();
+      disposeToolFns.push(fn);
+      return fn;
+    });
+    const sectionCalls: Array<{
+      text: (assembly?: { scope?: unknown }) => string;
+    }> = [];
+    const registerSection = vi.fn((spec) => {
+      sectionCalls.push(spec);
+      const fn = vi.fn();
+      disposePromptFns.push(fn);
+      return fn;
+    });
+
+    let mode: "default" | "on-demand" | "off" = "default";
+    let enableTool = true;
+    const config = {
+      promptMode: { get: () => mode } as unknown as "default",
+      validateTool: { get: () => enableTool } as unknown as boolean,
+    };
+
+    const dispose = apply(
+      {
+        systemPrompt: {
+          getSectionOrder: () => 9900,
+          section: registerSection,
+        },
+        tools: { register: registerTool },
+        on: (event, cb) => {
+          if (event === "loader/volatile-update") listener = cb;
+          return unsubscribeVolatile;
+        },
+      },
+      config,
+    );
+
+    expect(registerTool).toHaveBeenCalledTimes(1);
+    expect(registerSection).toHaveBeenCalledTimes(1);
+    expect(sectionCalls[0]!.text()).toContain(
+      "collections and comparisons by default",
+    );
+    expect(sectionCalls[0]!.text()).toContain(
+      "The host registers the `rich_ui_validate` tool",
+    );
+
+    // Switch default -> on-demand (live text callback updates without re-registering)
+    mode = "on-demand";
+    listener?.(["promptMode"]);
+    expect(registerSection).toHaveBeenCalledTimes(1);
+    expect(disposePromptFns[0]).not.toHaveBeenCalled();
+    expect(sectionCalls[0]!.text()).toContain(
+      "when the user asks for a visual layout",
+    );
+
+    // Disable validateTool -> disposes tool and removes tool instructions
+    enableTool = false;
+    listener?.(["validateTool"]);
+    expect(disposeToolFns[0]).toHaveBeenCalledTimes(1);
+    expect(sectionCalls[0]!.text()).toContain(
+      "No `rich_ui_validate` tool is registered",
+    );
+
+    // Turn promptMode off -> disposes prompt section
+    mode = "off";
+    listener?.(["promptMode"]);
+    expect(disposePromptFns[0]).toHaveBeenCalledTimes(1);
+
+    // Re-enable both -> re-registers tool and prompt
+    mode = "default";
+    enableTool = true;
+    listener?.(["promptMode", "validateTool"]);
+    expect(registerTool).toHaveBeenCalledTimes(2);
+    expect(registerSection).toHaveBeenCalledTimes(2);
+    expect(sectionCalls[1]!.text()).toContain(
+      "collections and comparisons by default",
+    );
+    expect(sectionCalls[1]!.text()).toContain(
+      "The host registers the `rich_ui_validate` tool",
+    );
+
+    dispose?.();
+    expect(unsubscribeVolatile).toHaveBeenCalledTimes(1);
+    expect(disposePromptFns[1]).toHaveBeenCalledTimes(1);
+    expect(disposeToolFns[1]).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("resolveSectionOrder across DSH versions", () => {

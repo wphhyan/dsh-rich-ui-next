@@ -16,6 +16,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root.unmount());
+  delete document.body.dataset.dsDarkTheme;
   host.remove();
   document.body.style.overflow = "";
   vi.restoreAllMocks();
@@ -655,7 +656,6 @@ describe("RichResponse regressions", () => {
     const overlay = document.querySelector(".ru-overlay");
     expect(overlay?.getAttribute("data-theme")).toBe("dark");
     expect(overlay?.hasAttribute("data-rich-ui-root")).toBe(true);
-    delete document.body.dataset.dsDarkTheme;
   });
 });
 

@@ -33,6 +33,7 @@ describe("settings-page slot & v1.0.4 regressions", () => {
     await act(async () => {
       root.unmount();
     });
+    document.body.removeAttribute("data-ds-dark-theme");
     container.remove();
     setRichUiLocale(undefined);
   });
@@ -257,7 +258,6 @@ describe("settings-page slot & v1.0.4 regressions", () => {
     expect(container.querySelector("form")?.getAttribute("data-theme")).toBe(
       "dark",
     );
-    document.body.removeAttribute("data-ds-dark-theme");
   });
 
   it("scopes chart svg width rule to .ru-chart-canvas > svg so the copy icon does not stretch", () => {

@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as RichResponseModule from "../ui/RichResponse";
 import {
   FENCE_SLOT_ID,
   FENCE_SLOT_KEY,
@@ -347,5 +349,118 @@ describe("conversation.chat.markdown.fence slot", () => {
     } finally {
       dispose();
     }
+  });
+
+  it("does not import ./client in fence-slot.tsx (breaks circular dependency)", () => {
+    const src = readFileSync("src/host/fence-slot.tsx", "utf8");
+    expect(src).not.toMatch(/from\s+["']\.\/client["']/);
+    expect(src).toMatch(/from\s+["']\.\/fence-shared["']/);
+  });
+
+  it("throttles streaming RichResponse re-renders until a new node closes", async () => {
+    const renderSpy = vi.spyOn(RichResponseModule, "RichResponse");
+    const Layer = makeRichFenceLayer({ ctx: makeCtx() });
+    const root = createRoot(host);
+    const base =
+      '{"version":1,"title":"Stream Throttle","nodes":[{"type":"text","content":"Node 1"},';
+
+    try {
+      await act(async () => {
+        root.render(
+          <Layer
+            lang="rich-ui"
+            code={base + '{"type":"te'}
+            streaming
+            sessionId="s1"
+          >
+            <pre>raw</pre>
+          </Layer>,
+        );
+      });
+      const initialCalls = renderSpy.mock.calls.length;
+      expect(initialCalls).toBeGreaterThan(0);
+
+      for (const tail of [
+        '{"type":"text","con',
+        '{"type":"text","content":"Node',
+        '{"type":"text","content":"Node 2 in progress',
+      ]) {
+        await act(async () => {
+          root.render(
+            <Layer lang="rich-ui" code={base + tail} streaming sessionId="s1">
+              <pre>raw</pre>
+            </Layer>,
+          );
+        });
+      }
+      expect(renderSpy.mock.calls.length).toBe(initialCalls);
+
+      await act(async () => {
+        root.render(
+          <Layer
+            lang="rich-ui"
+            code={base + '{"type":"text","content":"Node 2 done"},'}
+            streaming
+            sessionId="s1"
+          >
+            <pre>raw</pre>
+          </Layer>,
+        );
+      });
+      expect(renderSpy.mock.calls.length).toBeGreaterThan(initialCalls);
+      expect(host.textContent).toContain("Node 2 done");
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  it("isolates persisted state across identical cards with distinct message anchors", async () => {
+    const interactiveCode = JSON.stringify({
+      version: 1,
+      initialState: { enabled: false },
+      nodes: [{ type: "switch", stateKey: "enabled", label: "Feature Flag" }],
+    });
+    const Layer = makeRichFenceLayer({ ctx: makeCtx() });
+    const root = createRoot(host);
+    const renderPair = () => (
+      <div>
+        <div data-chat-anchor-key="msg-1" data-chat-flow-kind="assistant-step">
+          <Layer lang="rich-ui" code={interactiveCode} sessionId="s-iso">
+            <pre>raw 1</pre>
+          </Layer>
+        </div>
+        <div data-chat-anchor-key="msg-2" data-chat-flow-kind="assistant-step">
+          <Layer lang="rich-ui" code={interactiveCode} sessionId="s-iso">
+            <pre>raw 2</pre>
+          </Layer>
+        </div>
+      </div>
+    );
+
+    await act(async () => {
+      root.render(renderPair());
+    });
+    const switches = () => [
+      ...host.querySelectorAll<HTMLInputElement>('input[role="switch"]'),
+    ];
+    expect(switches()).toHaveLength(2);
+    expect(switches()[0]!.checked).toBe(false);
+    expect(switches()[1]!.checked).toBe(false);
+
+    await act(async () => {
+      switches()[0]!.click();
+    });
+    expect(switches()[0]!.checked).toBe(true);
+    expect(switches()[1]!.checked).toBe(false);
+
+    await act(async () => root.unmount());
+
+    const remountRoot = createRoot(host);
+    await act(async () => {
+      remountRoot.render(renderPair());
+    });
+    expect(switches()[0]!.checked).toBe(true);
+    expect(switches()[1]!.checked).toBe(false);
+    await act(async () => remountRoot.unmount());
   });
 });

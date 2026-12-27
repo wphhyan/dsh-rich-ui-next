@@ -1,9 +1,22 @@
-# Interaction performance · 0.5.6
+# Performance & bundle metrics · v1.2.1
 
-Historical measurement captured on upstream 0.5.6; not re-measured since.
+## Current production bundle footprint (v1.2.1)
 
-Measured, not inferred. Chromium in the pinned Playwright container, 1440 × 1000,
-production-shaped build served by Vite, real demo documents.
+Measured directly from `npm run build:plugin` (`vite build --config vite.plugin.config.ts`) and guarded in `src/host/bundle.test.ts`:
+
+| Artifact | Raw size | Gzip size | Guard ceiling (gzip) | Notes |
+| --- | --- | --- | --- | --- |
+| `lib/host/client.js` | 239.75 kB (239,752 B) | 69.46 kB (69,461 B) | ≤ 80,000 B | Lazy-CJS bundle incl. embedded minified CSS (~64 kB) & 149 Lucide icons |
+| `lib/host/index.js` | 67.21 kB (67,210 B) | 17.03 kB (17,034 B) | ≤ 25,000 B | Unminified host ESM bundle (`promptMode`/`validateTool` volatile config) |
+
+## Streaming & lifecycle optimizations (v1.2.1)
+
+- Both the DOM fallback observer (`src/host/client.tsx`) and the native `conversation.chat.markdown.fence` slot (`src/host/fence-slot.tsx`) share `streamingSignature(spec)` from `src/host/fence-shared.ts` to skip redundant `<RichResponse>` re-renders while tokens arrive inside an unclosed node.
+- `<style data-plugin="dsh-rich-ui-next">` is mounted in `apply()` with document ref-counting and removed on final `dispose()`, avoiding stale styles on disable and restoring cleanly on re-enable.
+
+## Historical interaction baseline (upstream 0.5.6)
+
+Measured in Chromium in the pinned Playwright container, 1440 × 1000, production-shaped build served by Vite, real demo documents (retained as baseline; near-budget re-measurement is scheduled for Phase 3 / `v1.4.0`).
 
 | Interaction | Updates | Total JS time | Long tasks (>50 ms) |
 | --- | --- | --- | --- |
@@ -15,17 +28,8 @@ then wait 400 ms and read `PerformanceObserver` `longtask` entries. This isolate
 React state propagation and dependent block recomputation; it does not model
 paint or network.
 
-## What follows
+## Next measurement targets (v1.4.0)
 
-No optimisation is justified by these numbers. The suspected cost — recomputing
-every table cell and chart datum for each state change, plus a synchronous
-`sessionStorage` write — stays well inside a frame for the demo documents.
-
-Re-measure before changing the design:
-
-- a near-budget document (large table and chart) rather than the demo;
+- a near-budget document (large table and multi-series chart) rather than the demo;
 - a real pointer drag rather than synthetic `input` events;
 - a low-end mobile profile via CDP throttling.
-
-Until then, adding memoisation or virtualisation would trade complexity for an
-unmeasured problem.

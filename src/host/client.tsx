@@ -1,4 +1,4 @@
-import { Component, createElement, type ReactNode } from "react";
+import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { RichResponse } from "../ui/RichResponse";
 import { Diagnostic } from "../ui/Diagnostic";
@@ -21,94 +21,42 @@ import {
   type FenceSlotHandle,
   type FenceSlotRegistry,
 } from "./fence-slot";
-import { hasStreamingRichHeader, parseStreamingSpec } from "./partial.ts";
+import { mountPluginStyle } from "./styles";
 import {
-  assertSafeJsonKey,
-  parseRichSpec,
-  type RichSpec,
-} from "../core/schema";
+  actionHandler,
+  contentPersistenceKey,
+  MAX_FENCE_SOURCE_LENGTH,
+  parseFence,
+  parseFenceResult,
+  RenderBoundary,
+  streamingSignature,
+  viewedSession,
+  type ActionHandler,
+  type ClientContext,
+  type FenceResult,
+} from "./fence-shared";
+import { hasStreamingRichHeader, parseStreamingSpec } from "./partial.ts";
+import type { RichSpec } from "../core/schema";
+
+export {
+  actionHandler,
+  contentPersistenceKey,
+  MAX_FENCE_SOURCE_LENGTH,
+  parseFence,
+  parseFenceResult,
+  RenderBoundary,
+  type ActionHandler,
+  type ClientContext,
+  type FenceResult,
+};
 
 export const name = "dsh-rich-ui-next";
 export const inject = ["sessions"];
 
-/** Structural subset of the installed session-controller/conversation services. */
-export interface ClientContext {
-  sessions: {
-    list: { getSnapshot(): { ids: readonly string[] } };
-    retainInfo(id: string): {
-      getSnapshot(): { retainedBy: { mainView?: number } };
-    };
-    scope(id: string): { get(key: string): unknown } | undefined;
-  };
-  /** Native right column; absent on hosts without it, which keeps the drawer. */
-  sidebarRight?: {
-    openTab(kind: string, options?: { params?: unknown }): void;
-    openTabIn?(
-      sessionId: string,
-      kind: string,
-      options?: { params?: unknown },
-    ): void;
-  };
-  /** Dynamic service lookup (in Cordis returns a Fiber with `.dispose()`). */
-  inject?(
-    names: string[],
-    callback: (injected: { get(name: string): unknown }) => Disposable,
-  ): Disposable;
-}
-export type ActionHandler = (
-  action: string,
-  payload?: Record<string, unknown>,
-) => void;
-
 const surfaces = ".md-code-block, .code-block, .code-block-small";
 const own = "[data-rich-ui-root], [data-rich-ui-fence-slot]";
-export const MAX_FENCE_SOURCE_LENGTH = 256_000;
 const maxSourceLength = MAX_FENCE_SOURCE_LENGTH;
 const GENERIC_BANNER_TOKENS = new Set(["codeblock", "code"]);
-
-export type FenceResult =
-  { spec: RichSpec; error?: undefined } | { spec?: undefined; error: string };
-
-/** Strict JSON only: no eval, repair, executable payloads or partial rendering.
- * The rejection reason is returned verbatim so the UI can explain it and the
- * reader can send it back to the model. */
-export function parseFenceResult(raw: string): FenceResult {
-  if (raw.length > maxSourceLength)
-    return { error: `Document is longer than ${maxSourceLength} characters` };
-  try {
-    const value: unknown = JSON.parse(raw, (key, item: unknown) => {
-      assertSafeJsonKey(key);
-      return item;
-    });
-    return { spec: parseRichSpec(value) };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { error: message.slice(0, 500) };
-  }
-}
-
-export function parseFence(raw: string): RichSpec | null {
-  return parseFenceResult(raw).spec ?? null;
-}
-
-export class RenderBoundary extends Component<
-  {
-    children: ReactNode;
-    onFailure: () => void;
-  },
-  { failed: boolean }
-> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  componentDidCatch() {
-    this.props.onFailure();
-  }
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
 
 interface Mount {
   container: HTMLElement;
@@ -124,16 +72,6 @@ interface Mount {
   /** Lightweight signature of the rendered streaming prefix to skip redundant renders. */
   streamingSignature?: string;
   failed?: boolean;
-}
-
-function viewedSession(ctx: ClientContext): string | undefined {
-  return ctx.sessions.list
-    .getSnapshot()
-    .ids.find(
-      (id) =>
-        (ctx.sessions.retainInfo(id).getSnapshot().retainedBy.mainView ?? 0) >
-        0,
-    );
 }
 
 /**
@@ -168,24 +106,6 @@ export function fenceOwnerKey(source: HTMLElement): string | undefined {
   );
   const ordinal = blocks.indexOf(source);
   return ordinal >= 0 ? `${anchor}\u0000${ordinal}` : undefined;
-}
-
-/** Stable content-hash persistence key shared by DOM fallback and native fence slot. */
-export function contentPersistenceKey(
-  raw: string,
-  sessionId?: string,
-): string | undefined {
-  if (!sessionId) return undefined;
-  let hash = 2166136261;
-  for (let i = 0; i < raw.length; i++)
-    hash = Math.imul(hash ^ raw.charCodeAt(i), 16777619);
-  return JSON.stringify([
-    "rich-ui",
-    sessionId,
-    "content",
-    raw.length,
-    (hash >>> 0).toString(16),
-  ]);
 }
 
 /** Stable scope identity; schema/content-version hashing remains the renderer's job. */
@@ -294,49 +214,6 @@ function looksLikeSpec(raw: string): boolean {
   }
   SPEC_LOOKUP.set(raw, result);
   return result;
-}
-
-function streamingSignature(spec: RichSpec): string {
-  // Completed nodes never change while a later node streams, so only the last
-  // completed node plus the counts can change between tokens. This avoids
-  // serializing the whole document on every animation frame.
-  const last = spec.nodes[spec.nodes.length - 1];
-  return [
-    spec.title ?? "",
-    spec.entities?.length ?? 0,
-    spec.nodes.length,
-    last === undefined ? "" : JSON.stringify(last),
-  ].join("\u0000");
-}
-
-/** Captures the session when the fence mounts, never at the later click. */
-export function actionHandler(
-  ctx: ClientContext,
-  sessionId?: string,
-): ActionHandler | undefined {
-  if (!sessionId) return undefined;
-  return (action, payload = {}) => {
-    if (
-      typeof action !== "string" ||
-      action.length === 0 ||
-      action.length > 256
-    )
-      return;
-    const conversation = ctx.sessions.scope(sessionId)?.get("conversation") as
-      { send?: (text: string) => Promise<unknown> } | undefined;
-    if (!conversation?.send) return;
-    let text: string;
-    try {
-      text = `[rich-ui-action] ${JSON.stringify({ action, payload })}`;
-    } catch {
-      return;
-    }
-    if (text.length > 32_000) return;
-    // Do not log payloads: form values can contain private information.
-    void conversation
-      .send(text)
-      .catch(() => console.warn("[rich-ui] Action delivery failed"));
-  };
 }
 
 /** DOM channel follows the stock genui technique; no host/root slot replacement. */
@@ -597,6 +474,7 @@ export function installDomRenderer(
 }
 
 export function apply(ctx: ClientContext): () => void {
+  const disposeStyle = mountPluginStyle();
   const services: {
     sidebar?: ClientContext["sidebarRight"];
     configForm?: LiveConfigForm;
@@ -703,5 +581,6 @@ export function apply(ctx: ClientContext): () => void {
     fenceSlot?.dispose();
     fenceSlot = undefined;
     dispose();
+    disposeStyle();
   };
 }

@@ -1,51 +1,36 @@
-# Reference parity roadmap
+# Upgrade roadmap
 
-This is the implementation backlog, not a completed-feature claim.
+Status updated for **v1.2.1**. Items marked `[x]` are shipped and verified; see `README.md` and `PARITY.md` for user-facing details.
 
-Historical backlog from the upstream 0.x line. Several items have since shipped; check README.md and PARITY.md for current status.
+## Phase 1 · v1.2.1 — Runtime hardening & release closure
 
-## Foundation (in progress)
+- [x] Strict versioned component contract, safe evaluator, typed local actions.
+- [x] Shared renderer and Vite HMR lab, zero runtime npm dependencies.
+- [x] Native `conversation.chat.markdown.fence` HOC slot with DOM fallback for older hosts.
+- [x] Decoupled `src/host/fence-shared.ts` (no circular import between `client.tsx` and `fence-slot.tsx`).
+- [x] Streaming `streamingSignature` throttling in both DOM fallback and native fence slot.
+- [x] Anchor-based persistence isolation for identical cards in the same session.
+- [x] DSH `volatile` live-updating config (`promptMode`, `validateTool`) without restart on DSH 0.3+.
+- [x] Scoped `<style data-plugin="dsh-rich-ui-next">` mount/dispose lifecycle in `apply()` / `dispose()`.
+- [x] Zero `act(...)` warnings, gzip bundle size guards, lockfile/audit/GitHub Release gates in `publish.yml`.
+- [x] Prompt coverage for `callout`, `divider`, `popover`, `tooltip`.
 
-- Strict versioned component contract, safe evaluator, typed local actions.
-- Shared renderer and Vite HMR lab, no production DSH changes.
-- Entity card -> panel -> gallery -> related item -> return/focus restoration.
-- Local calculator and conditional configurator.
-- Real host bundle build and isolated DSH instance.
+## Phase 2 · v1.3.0 — React 19 toolchain & modularization
 
-## Durable interactive responses
+- [ ] Upgrade `devDependencies` to React 19 / `@types/react@19` while keeping `peerDependencies: ">=18.0.0"`.
+- [ ] Split `src/core/schema.ts` into modular validators under `src/core/schema/`.
+- [ ] Split `src/ui/blocks/Chart.tsx` into modular renderers under `src/ui/blocks/chart/`.
+- [ ] Split and prune `src/ui/rich-ui.css` under `src/ui/styles/` with zero visual snapshot regressions.
 
-- Session/block-keyed storage with content versioning and reset semantics.
-- Rendering unaffected by unrelated React parent updates.
-- Local validation and per-node recoverable errors.
-- Streaming preview from completed subtrees, inert until the block settles (implemented).
-- Model actions visible, explicit, owned by original session, never implicit input blur sends.
+## Phase 3 · v1.4.0 — Chart UX & zero-dependency export
 
-## Rich reference vocabulary
+- [ ] Interactive legend toggle for multi-series `line`, `area`, and `bar` charts with dynamic axis rescaling.
+- [ ] One-click SVG / 2x PNG export honoring light/dark theme tokens.
+- [ ] Re-measure near-budget interactive documents (large table + multi-series chart) in Playwright and update `docs/PERFORMANCE.md`.
 
-- Popover, tooltip, segmented controls, date input, checkbox/radio groups.
-- Sortable tables, local filters and searchable entity lists (implemented).
-- Image lightbox, accessible carousels, media playback.
-- Sources/citations panel and document navigation with genuine provenance.
-- Writing artifact with explicit edit/copy/export behaviour.
-- Mermaid/ER graphs; scatter plots are implemented, a more capable chart engine remains open.
-- Maps through explicitly configured provider and attribution.
+## Phase 4 · v1.5.0+ — Follow-up & exploration
 
-## Mini-app runtime
-
-- Dedicated sandboxed origin/iframe; no ambient DSH page access.
-- Explicit allowlisted message bridge, size/time budgets, teardown.
-- No default filesystem, shell, credentials or remote dynamic imports.
-
-## Visual parity gates
-
-- Capture the reference in functioning browser at known widths, both themes.
-- Reference fixtures with same content and interaction state.
-- Side-by-side and overlay review; document deviations by component.
-- Browser image-diff tests are regression detection, not perceptual proof of fidelity.
-- Test loading/error/empty states, text expansion and missing images.
-
-## Delivery
-
-- Review independent private repository before changing main DSH.
-- Pin versioned plugin artifact only after isolated-host functional acceptance.
-- Main service installation/activation is a separate explicit delivery stage; do not restart it during development.
+- [ ] Live desktop acceptance on DSH `0.4.x` stable once available locally.
+- [ ] Evaluate lightweight declarative JSON DAG flowcharts (no heavy third-party graph engine).
+- [ ] Evaluate Vite 8 / TypeScript 7 migration.
+- [ ] Sandboxed mini-app runtime, maps/provider integration, and writing artifacts remain long-term backlog items.

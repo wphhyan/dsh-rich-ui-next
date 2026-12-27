@@ -1,4 +1,5 @@
 import React, {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -14,8 +15,9 @@ import {
   MAX_FENCE_SOURCE_LENGTH,
   parseFenceResult,
   RenderBoundary,
+  streamingSignature,
   type ClientContext,
-} from "./client";
+} from "./fence-shared";
 import {
   openEntityInSidebar,
   releaseHandle,
@@ -86,28 +88,85 @@ export function makeRichFenceLayer({
     sessionId,
   }: FenceSlotProps) {
     const hostRef = useRef<HTMLDivElement>(null);
+    const codeRef = useRef(code);
+    codeRef.current = code;
+    const streamCacheRef = useRef<{ sig: string; spec: RichSpec } | null>(null);
     const [failedCode, setFailedCode] = useState<string | null>(null);
     const [inReasoning, setInReasoning] = useState(false);
+    const [slotOwner, setSlotOwner] = useState<string | undefined>(undefined);
     const failed = failedCode === code;
 
     useLayoutEffect(() => {
       const el = hostRef.current;
       setInReasoning(Boolean(el?.closest(REASONING_SELECTOR)));
+      if (!el) {
+        setSlotOwner(undefined);
+        return;
+      }
+      const ownerEl = el.closest(
+        "[data-chat-anchor-key], [data-chat-node-key], [data-chat-flow-key]",
+      );
+      const anchor =
+        ownerEl?.getAttribute("data-chat-anchor-key") ??
+        ownerEl?.getAttribute("data-chat-node-key") ??
+        ownerEl?.getAttribute("data-chat-flow-key");
+      if (!anchor || !ownerEl) {
+        setSlotOwner(undefined);
+        return;
+      }
+      const container =
+        el.closest('[data-chat-flow-kind="assistant-step"]') ?? ownerEl;
+      const ordinal = [
+        ...container.querySelectorAll<HTMLElement>("[data-rich-ui-fence-slot]"),
+      ].indexOf(el);
+      setSlotOwner(ordinal >= 0 ? `${anchor}\u0000${ordinal}` : undefined);
     }, []);
 
     const parsed = useMemo<ParsedFenceState>(() => {
-      if (inReasoning || failed) return { kind: "fallback" };
+      if (inReasoning || failed) {
+        streamCacheRef.current = null;
+        return { kind: "fallback" };
+      }
       if (streaming) {
         if (code.length <= MAX_FENCE_SOURCE_LENGTH) {
           const spec = parseStreamingSpec(code);
-          if (spec) return { kind: "preview", spec };
+          if (spec) {
+            const sig = streamingSignature(spec);
+            if (streamCacheRef.current?.sig === sig) {
+              return { kind: "preview", spec: streamCacheRef.current.spec };
+            }
+            streamCacheRef.current = { sig, spec };
+            return { kind: "preview", spec };
+          }
         }
+        streamCacheRef.current = null;
         return { kind: "fallback" };
       }
+      streamCacheRef.current = null;
       const result = parseFenceResult(code);
       if (result.spec) return { kind: "rich", spec: result.spec };
       return { kind: "diagnostic", error: result.error };
     }, [code, streaming, inReasoning, failed]);
+
+    const onFailure = useCallback(() => {
+      setFailedCode(codeRef.current);
+    }, []);
+
+    const previewSpec = parsed.kind === "preview" ? parsed.spec : null;
+    const previewNode = useMemo(
+      () =>
+        previewSpec ? (
+          <RenderBoundary onFailure={onFailure}>
+            <RichResponse
+              key="preview"
+              spec={previewSpec}
+              parsedSpec={previewSpec}
+              preview
+            />
+          </RenderBoundary>
+        ) : null,
+      [previewSpec, onFailure],
+    );
 
     // Imperative `inert` works identically across React 18 (tests) and React 19 (DSH 0.3+).
     const isInert = parsed.kind === "preview";
@@ -118,13 +177,20 @@ export function makeRichFenceLayer({
       else el.removeAttribute("inert");
     }, [isInert]);
 
-    const persistenceKey = useMemo(
-      () =>
-        parsed.kind === "rich"
-          ? contentPersistenceKey(code, sessionId)
-          : undefined,
-      [parsed.kind, code, sessionId],
-    );
+    const persistenceKey = useMemo(() => {
+      if (parsed.kind !== "rich" || !sessionId) return undefined;
+      if (slotOwner) {
+        const [anchor, ordinal] = slotOwner.split("\u0000");
+        return JSON.stringify([
+          "rich-ui",
+          sessionId,
+          "slot",
+          anchor,
+          Number(ordinal),
+        ]);
+      }
+      return contentPersistenceKey(code, sessionId);
+    }, [parsed.kind, code, sessionId, slotOwner]);
     const onAction = useMemo(
       () =>
         parsed.kind === "rich" ? actionHandler(ctx, sessionId) : undefined,
@@ -142,14 +208,7 @@ export function makeRichFenceLayer({
     if (parsed.kind === "preview") {
       return (
         <div ref={hostRef} data-rich-ui-root="" data-rich-ui-fence-slot="">
-          <RenderBoundary onFailure={() => setFailedCode(code)}>
-            <RichResponse
-              key="preview"
-              spec={parsed.spec}
-              parsedSpec={parsed.spec}
-              preview
-            />
-          </RenderBoundary>
+          {previewNode}
         </div>
       );
     }
@@ -157,7 +216,7 @@ export function makeRichFenceLayer({
     if (parsed.kind === "rich") {
       return (
         <div ref={hostRef} data-rich-ui-root="" data-rich-ui-fence-slot="">
-          <RenderBoundary onFailure={() => setFailedCode(code)}>
+          <RenderBoundary onFailure={onFailure}>
             <RichResponse
               key={persistenceKey ?? "settled"}
               spec={parsed.spec}

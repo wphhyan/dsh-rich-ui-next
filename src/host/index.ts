@@ -35,6 +35,14 @@ interface SchemasteryLoader {
   resolve(id: string, options?: { paths?: string[] }): string;
 }
 
+function markVolatile<T>(schema: T): T {
+  const candidate = schema as { volatile?: () => T } | null | undefined;
+  if (candidate && typeof candidate.volatile === "function") {
+    return candidate.volatile();
+  }
+  return schema;
+}
+
 /**
  * Load `@deepseek-ai/schemastery` when running inside DSH 0.3 so settings UI
  * renders typed controls. Prefers `DSH_INSTALL_DIR` when available and falls
@@ -66,37 +74,49 @@ export function buildConfigSchema(options?: {
     const z = (mod.default ?? mod) as {
       object: (shape: Record<string, unknown>) => unknown;
       union: (items: unknown[]) => {
-        default: (v: unknown) => { description: (d: string) => unknown };
+        default: (v: unknown) => {
+          description: (d: string) => unknown;
+          volatile?: () => unknown;
+        };
       };
       const: (v: unknown) => { description: (d: string) => unknown };
       boolean: () => {
-        default: (v: boolean) => { description: (d: string) => unknown };
+        default: (v: boolean) => {
+          description: (d: string) => unknown;
+          volatile?: () => unknown;
+        };
       };
     };
     if (typeof z?.object !== "function") return undefined;
     return z.object({
-      promptMode: z
-        .union([
-          z.const("default").description("默认智能启用（推荐）"),
-          z
-            .const("on-demand")
-            .description(
-              "按需触发（仅在要求卡片/看板/对比时使用，节省 Token）",
-            ),
-          z
-            .const("off")
-            .description("关闭提示词注入（仅保留客户端渲染器，零额外 Token）"),
-        ])
-        .default("default")
-        .description(
-          "系统提示词注入策略；非 HMR 环境下修改后需重启 DSH 生效。",
-        ),
-      validateTool: z
-        .boolean()
-        .default(true)
-        .description(
-          "注册 rich_ui_validate 预校验工具，帮助模型在输出前修正 Schema 错误。",
-        ),
+      promptMode: markVolatile(
+        z
+          .union([
+            z.const("default").description("默认智能启用（推荐）"),
+            z
+              .const("on-demand")
+              .description(
+                "按需触发（仅在要求卡片/看板/对比时使用，节省 Token）",
+              ),
+            z
+              .const("off")
+              .description(
+                "关闭提示词注入（仅保留客户端渲染器，零额外 Token）",
+              ),
+          ])
+          .default("default")
+          .description(
+            "系统提示词注入策略；DSH 0.3+ 支持即时热生效（旧版宿主修改后需重启）。",
+          ),
+      ),
+      validateTool: markVolatile(
+        z
+          .boolean()
+          .default(true)
+          .description(
+            "注册 rich_ui_validate 预校验工具，帮助模型在输出前修正 Schema 错误。",
+          ),
+      ),
     });
   } catch {
     return undefined;
@@ -120,6 +140,10 @@ interface HostContext {
     /** DSH 0.3 scoped lookup: undefined when the session's tool root excludes the tool (e.g. Chat mode). */
     get?(name: string, scope?: unknown): unknown;
   };
+  on?(
+    event: "loader/volatile-update",
+    listener: (paths?: readonly string[]) => void,
+  ): Disposable;
 }
 
 /**
@@ -435,22 +459,36 @@ export function apply(
   ctx: HostContext,
   config?: PluginConfig,
 ): (() => void) | undefined {
-  const promptMode = readOption<PromptMode>(config, "promptMode", "default");
-  const enableTool = readOption<boolean>(config, "validateTool", true);
-
   // Register first: the prompt must not promise a tool that this host refused.
   let tool: ValidateTool | undefined;
   let disposeTool: Disposable;
   let hasTool = false;
-  if (enableTool && ctx.tools?.register) {
-    try {
-      tool = buildValidateTool();
-      disposeTool = ctx.tools.register(tool);
-      hasTool = true;
-    } catch (error) {
-      console.warn("[rich-ui] validation tool unavailable", error);
+  let disposePrompt: Disposable;
+
+  const syncTool = () => {
+    const enableTool = readOption<boolean>(config, "validateTool", true);
+    if (enableTool) {
+      if (hasTool || !ctx.tools?.register) return;
+      try {
+        tool = buildValidateTool();
+        disposeTool = ctx.tools.register(tool);
+        hasTool = true;
+      } catch (error) {
+        tool = undefined;
+        disposeTool = undefined;
+        hasTool = false;
+        console.warn("[rich-ui] validation tool unavailable", error);
+      }
+      return;
     }
-  }
+    if (disposeTool || hasTool) {
+      releaseDisposable(disposeTool);
+      disposeTool = undefined;
+      tool = undefined;
+      hasTool = false;
+    }
+  };
+
   // A registered tool is not necessarily callable: DSH 0.3 tool roots (such as
   // the Chat preset, which allows only web tools) filter registrations per
   // session. The prompt text is resolved per assembly so it never tells the
@@ -466,22 +504,61 @@ export function apply(
       return true;
     }
   };
-  let disposePrompt: Disposable;
-  if (promptMode !== "off") {
+
+  const syncPrompt = (rethrowOnError: boolean) => {
+    const promptMode = readOption<PromptMode>(config, "promptMode", "default");
+    if (promptMode === "off") {
+      if (disposePrompt) {
+        releaseDisposable(disposePrompt);
+        disposePrompt = undefined;
+      }
+      return;
+    }
+    if (disposePrompt) return;
     try {
       disposePrompt = ctx.systemPrompt.section({
         name: "rich-ui:fence",
         order: resolveSectionOrder(ctx.systemPrompt),
-        text: (assembly) => buildSection(toolAvailable(assembly), promptMode),
+        text: (assembly) => {
+          const liveMode = readOption<PromptMode>(
+            config,
+            "promptMode",
+            "default",
+          );
+          return liveMode === "off"
+            ? ""
+            : buildSection(toolAvailable(assembly), liveMode);
+        },
         interpolate: false,
       });
     } catch (error) {
-      releaseDisposable(disposeTool);
-      throw error;
+      if (rethrowOnError) {
+        releaseDisposable(disposeTool);
+        disposeTool = undefined;
+        throw error;
+      }
+      console.warn("[rich-ui] systemPrompt update failed", error);
+    }
+  };
+
+  syncTool();
+  syncPrompt(true);
+
+  let disposeVolatile: Disposable;
+  if (typeof ctx.on === "function") {
+    try {
+      disposeVolatile = ctx.on("loader/volatile-update", () => {
+        syncTool();
+        syncPrompt(false);
+      });
+    } catch (error) {
+      console.warn("[rich-ui] volatile config listener unavailable", error);
     }
   }
-  if (!disposePrompt && !disposeTool) return undefined;
+
+  if (!disposePrompt && !disposeTool && !disposeVolatile) return undefined;
   return () => {
+    releaseDisposable(disposeVolatile);
     releaseDisposable(disposePrompt);
     releaseDisposable(disposeTool);
   };

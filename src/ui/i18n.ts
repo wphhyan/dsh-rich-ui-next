@@ -120,7 +120,8 @@ const MESSAGES = {
     settingsSave: "Save",
     settingsSaving: "Saving…",
     settingsReset: "Reset",
-    settingsSaved: "Saved. Restart DeepSeek Harness if hot reload is disabled.",
+    settingsSaved:
+      "Saved. Changes apply immediately on DSH 0.3+ (restart on older hosts).",
     settingsSaveFailed: "Failed to save. Please try again.",
     settingsReadOnly: "Configuration is read-only on this host.",
   },
@@ -216,7 +217,7 @@ const MESSAGES = {
     settingsSave: "保存",
     settingsSaving: "保存中…",
     settingsReset: "重置",
-    settingsSaved: "已保存。如未开启热重载，重启 DeepSeek Harness 后生效。",
+    settingsSaved: "已保存。DSH 0.3+ 即时生效（旧版宿主需重启）。",
     settingsSaveFailed: "保存失败，请重试。",
     settingsReadOnly: "当前宿主配置为只读，无法保存。",
   },

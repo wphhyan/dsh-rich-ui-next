@@ -68,11 +68,13 @@ function lucideSubpathImports(): Plugin {
 /**
  * Wrap the post-minified browser artifact inside DSH's Lazy-CJS loader so:
  * 1. Zero top-level vars leak into combo scripts (`/plugins/??a.js,b.js`).
- * 2. CSS is injected inside `factory` at materialization (not at script load).
- * 3. Style tags carry `data-plugin="<id>"` so DSH HMR / unload cleanly removes
- *    and replaces stale styles on reload.
+ * 2. Zero DOM side effects happen at script load or factory materialization;
+ *    CSS text is embedded into `src/host/styles.ts` and mounted/removed in
+ *    `apply()` / `dispose()`.
+ * 3. Style tags carry `data-plugin="<id>"` for DSH HMR ownership.
  */
 function dshClientArtifact(): Plugin {
+  const placeholder = "__DSH_RICH_UI_CSS_PLACEHOLDER__";
   return {
     name: "dsh-rich-ui-client-artifact",
     enforce: "post",
@@ -89,15 +91,25 @@ function dshClientArtifact(): Plugin {
       );
       if (entry?.type !== "chunk") return;
       const cssText = css.join("\n");
-      const styleBootstrap = cssText
-        ? `if(typeof document!=="undefined"&&document.head){var __old=document.querySelector('style[data-plugin='+${JSON.stringify(JSON.stringify(id))}+']');if(__old&&__old.remove)__old.remove();var __s=document.createElement("style");__s.setAttribute("data-plugin",${JSON.stringify(id)});__s.textContent=${JSON.stringify(cssText)};document.head.append(__s);}\n`
-        : "";
+      let code = entry.code;
+      if (cssText) {
+        const doubleQuoted = `"${placeholder}"`;
+        const singleQuoted = `'${placeholder}'`;
+        if (code.includes(doubleQuoted)) {
+          code = code.replace(doubleQuoted, () => JSON.stringify(cssText));
+        } else if (code.includes(singleQuoted)) {
+          code = code.replace(singleQuoted, () => JSON.stringify(cssText));
+        } else {
+          throw new Error(
+            `dsh-rich-ui-client-artifact: missing CSS placeholder ${placeholder}`,
+          );
+        }
+      }
       entry.code =
         `window.__ModuleLoader__.load({id:${JSON.stringify(id)},factory:(require)=>{\n` +
         `"use strict";\n` +
         `var module={exports:{}};var exports=module.exports;\n` +
-        styleBootstrap +
-        entry.code +
+        code +
         `\nreturn module.exports;\n}});\n`;
     },
   };
