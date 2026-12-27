@@ -28,6 +28,19 @@
   opacity: 0.42;
   text-decoration: line-through;
 }
+.ru-chart-legend-btn[aria-disabled="true"] {
+  cursor: default;
+}
+.ru-chart-legend-btn[aria-disabled="true"]:hover {
+  background: transparent;
+}
+.ru-chart-donut-legend-item {
+  border-radius: 6px;
+  transition: opacity 120ms ease;
+}
+.ru-chart-donut-legend-item[data-active="true"] strong {
+  color: var(--ru-accent);
+}
 .ru-chart-legend-btn > i {
   width: 8px;
   height: 8px;
@@ -316,6 +329,16 @@
   transition:
     color 120ms ease,
     border-color 120ms ease;
+}
+.ru-chart-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.ru-chart-copy:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 .ru-chart-copy:hover {
   color: var(--ru-ink);

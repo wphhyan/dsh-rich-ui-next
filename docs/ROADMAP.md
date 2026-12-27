@@ -1,6 +1,6 @@
 # Upgrade roadmap
 
-Status updated for **v1.3.0**. Items marked `[x]` are shipped and verified; see `README.md` and `PARITY.md` for user-facing details.
+Status updated for **v1.4.0**. Items marked `[x]` are shipped and verified; see `README.md` and `PARITY.md` for user-facing details.
 
 ## Phase 1 · v1.2.1 — Runtime hardening & release closure
 
@@ -24,9 +24,10 @@ Status updated for **v1.3.0**. Items marked `[x]` are shipped and verified; see 
 
 ## Phase 3 · v1.4.0 — Chart UX & zero-dependency export
 
-- [ ] Interactive legend toggle for multi-series `line`, `area`, and `bar` charts with dynamic axis rescaling.
-- [ ] One-click SVG / 2x PNG export honoring light/dark theme tokens.
-- [ ] Re-measure near-budget interactive documents (large table + multi-series chart) in Playwright and update `docs/PERFORMANCE.md`.
+- [x] Interactive legend toggle for multi-series `line`, `area`, and `bar` charts with dynamic axis rescaling and last-visible-series lock (`aria-disabled`).
+- [x] Donut legend hover sync highlighting the matching slice and tooltip.
+- [x] One-click themed standalone SVG & 2x PNG export honoring light/dark theme tokens across all chart kinds including `scatter`.
+- [x] Re-measured near-budget documents via `npm run bench` (`scripts/bench.mjs`) and updated `docs/PERFORMANCE.md`.
 
 ## Phase 4 · v1.5.0+ — Follow-up & exploration
 

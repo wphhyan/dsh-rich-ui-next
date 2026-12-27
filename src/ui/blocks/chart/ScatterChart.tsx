@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, Download } from "lucide-react";
 import type { ChartNode } from "../../../core/schema";
 import { t } from "../../i18n";
+import { useCopyFeedback } from "../../useCopyFeedback";
+import { downloadChartPng, serializeChartSvg } from "./exportChart";
 import { formatTick, niceTicks, type ChartMargin } from "./shared";
 
 /** Scatter: raw numeric points on two axes, one series, no category slots. */
@@ -19,9 +22,34 @@ export function Scatter({
 }) {
   const points = node.points ?? [];
   const [hover, setHover] = useState<number | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const { state: copyState, copy: copyText } = useCopyFeedback<"svg">(2000);
+  const copiedSvg = copyState === "svg";
+  const [pngState, setPngState] = useState<
+    "idle" | "saving" | "saved" | "failed"
+  >("idle");
+  const pngTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(pngTimer.current), []);
+
   if (points.length === 0) {
     return <p className="ru-empty">{t("chartNoData")}</p>;
   }
+
+  const copySvg = async () => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    await copyText("svg", serializeChartSvg(svg, { background: true }));
+  };
+
+  const exportPng = async (filenameBase: string) => {
+    const svg = svgRef.current;
+    if (!svg || pngState === "saving") return;
+    setPngState("saving");
+    const ok = await downloadChartPng(svg, filenameBase, 2);
+    setPngState(ok ? "saved" : "failed");
+    clearTimeout(pngTimer.current);
+    pngTimer.current = setTimeout(() => setPngState("idle"), 2000);
+  };
   const xs = points.map((point) => point.x);
   const ys = points.map((point) => point.y);
   let xLo = Math.min(...xs);
@@ -56,9 +84,57 @@ export function Scatter({
   const active = hover === null ? null : points[hover];
   return (
     <figure className="ru-chart ru-chart-scatter" aria-label={description}>
-      {node.unit ? <div className="ru-chart-unit">{node.unit}</div> : null}
+      <div className="ru-chart-head">
+        {node.unit ? (
+          <div className="ru-chart-unit">{node.unit}</div>
+        ) : (
+          <span />
+        )}
+        <div className="ru-chart-actions">
+          <button
+            type="button"
+            className="ru-chart-copy"
+            onClick={() => void copySvg()}
+            aria-label={t("copySvg")}
+            title={copiedSvg ? t("copied") : t("copySvg")}
+          >
+            {copiedSvg ? (
+              <Check size={12} aria-hidden="true" />
+            ) : (
+              <Copy size={12} aria-hidden="true" />
+            )}
+            <span>{copiedSvg ? t("copied") : "SVG"}</span>
+          </button>
+          <button
+            type="button"
+            className="ru-chart-copy"
+            disabled={pngState === "saving"}
+            onClick={() => void exportPng(node.caption ?? description)}
+            aria-label={t("exportPng")}
+            title={pngState === "saved" ? t("exportedPng") : t("exportPng")}
+          >
+            {pngState === "saved" ? (
+              <Check size={12} aria-hidden="true" />
+            ) : (
+              <Download size={12} aria-hidden="true" />
+            )}
+            <span>
+              {pngState === "saved"
+                ? t("exportedPng")
+                : pngState === "failed"
+                  ? t("failed")
+                  : "PNG"}
+            </span>
+          </button>
+        </div>
+      </div>
       <div className="ru-chart-canvas">
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={description}>
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${W} ${H}`}
+          role="img"
+          aria-label={description}
+        >
           {yTicks.map((tick) => (
             <g key={`y${tick}`}>
               <line

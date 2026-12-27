@@ -1,13 +1,23 @@
-# Performance & bundle metrics · v1.3.0
+# Performance & bundle metrics · v1.4.0
 
-## Current production bundle footprint (v1.3.0)
+## Current production bundle footprint (v1.4.0)
 
-Measured directly from `npm run build:plugin` (`vite build --config vite.plugin.config.ts`) and guarded in `src/host/bundle.test.ts`:
+Measured directly from `npm run build:plugin && npm run bench` and guarded in `src/host/bundle.test.ts`:
 
 | Artifact | Raw size | Gzip size | Guard ceiling (gzip) | Notes |
 | --- | --- | --- | --- | --- |
-| `lib/host/client.js` | 241.63 kB (241,626 B) | 70.64 kB (70,643 B) | ≤ 80,000 B | Lazy-CJS bundle incl. byte-identical inlined CSS (64,336 B / gzip 11,505 B) & 149 Lucide icons (`0.475.0`) |
-| `lib/host/index.js` | 64.77 kB (64,768 B) | 16.99 kB (16,992 B) | ≤ 25,000 B | Unminified host ESM bundle (`promptMode`/`validateTool` volatile config) |
+| `lib/host/client.js` | 248.73 kB (248,734 B) | 72.87 kB (72,868 B) | ≤ 80,000 B | Lazy-CJS bundle incl. themed SVG/2x PNG chart export & 149 Lucide icons (`0.475.0`) |
+| `lib/host/index.js` | 64.68 kB (64,684 B) | 16.99 kB (16,990 B) | ≤ 25,000 B | Unminified host ESM bundle (`promptMode`/`validateTool` volatile config) |
+
+## Near-budget parse & validation benchmark (v1.4.0)
+
+Reproduce via `npm run build:plugin && npm run bench` (`scripts/bench.mjs`).
+Fixture: **90,249 bytes** (500×6 formula table, 6×40 multi-series line chart, 200-point scatter chart, 30 entities, interactive slider).
+
+| Operation | Median | p95 | Runs |
+| --- | --- | --- | --- |
+| `JSON.parse + parseRichSpec` (valid) | 3.53 ms | 4.39 ms | 30 |
+| `parseRichSpec` (reject invalid) | 2.01 ms | 2.18 ms | 30 |
 
 ## Streaming & lifecycle optimizations (v1.2.1)
 

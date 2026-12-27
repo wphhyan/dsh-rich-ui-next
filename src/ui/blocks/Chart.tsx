@@ -1,11 +1,12 @@
-import React, { useId, useRef, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { Check, Copy, Download } from "lucide-react";
 import type { ChartNode, Scalar } from "../../core/schema";
 import { t } from "../i18n";
 import { sameStateForNode } from "../stateDeps";
 import { useCopyFeedback } from "../useCopyFeedback";
 import { CartesianContent } from "./chart/CartesianChart";
 import { Donut } from "./chart/DonutChart";
+import { downloadChartPng, serializeChartSvg } from "./chart/exportChart";
 import { HorizontalBarContent } from "./chart/HorizontalBarChart";
 import { Scatter } from "./chart/ScatterChart";
 import {
@@ -32,20 +33,48 @@ function ChartImpl({
   const [hover, setHover] = useState<number | null>(null);
   const { state: copyState, copy: copyText } = useCopyFeedback<"svg">(2000);
   const copiedSvg = copyState === "svg";
+  const [pngState, setPngState] = useState<
+    "idle" | "saving" | "saved" | "failed"
+  >("idle");
+  const pngTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [hiddenSeries, setHiddenSeries] = useState<Set<number>>(
     () => new Set(),
   );
 
+  useEffect(() => () => clearTimeout(pngTimer.current), []);
+
+  const declaredSeriesCount =
+    node.kind === "scatter" ? 0 : (node.series?.length ?? 1);
+  useEffect(() => {
+    setHiddenSeries((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<number>();
+      for (const idx of prev) {
+        if (idx >= 0 && idx < declaredSeriesCount) next.add(idx);
+        else changed = true;
+      }
+      if (next.size >= declaredSeriesCount && declaredSeriesCount > 0) {
+        return new Set();
+      }
+      return changed ? next : prev;
+    });
+  }, [declaredSeriesCount]);
+
   const copySvg = async () => {
     const svg = svgRef.current;
     if (!svg) return;
-    const markup = svg.outerHTML.includes("xmlns=")
-      ? svg.outerHTML
-      : svg.outerHTML.replace(
-          "<svg ",
-          '<svg xmlns="http://www.w3.org/2000/svg" ',
-        );
-    await copyText("svg", markup);
+    await copyText("svg", serializeChartSvg(svg, { background: true }));
+  };
+
+  const exportPng = async (filenameBase: string) => {
+    const svg = svgRef.current;
+    if (!svg || pngState === "saving") return;
+    setPngState("saving");
+    const ok = await downloadChartPng(svg, filenameBase, 2);
+    setPngState(ok ? "saved" : "failed");
+    clearTimeout(pngTimer.current);
+    pngTimer.current = setTimeout(() => setPngState("idle"), 2000);
   };
   const W =
     measured > 0 ? Math.min(680, Math.max(280, Math.round(measured))) : 680;
@@ -195,20 +224,43 @@ function ChartImpl({
           ) : (
             <span />
           )}
-          <button
-            type="button"
-            className="ru-chart-copy"
-            onClick={() => void copySvg()}
-            aria-label={t("copySvg")}
-            title={copiedSvg ? t("copied") : t("copySvg")}
-          >
-            {copiedSvg ? (
-              <Check size={12} aria-hidden="true" />
-            ) : (
-              <Copy size={12} aria-hidden="true" />
-            )}
-            <span>{copiedSvg ? t("copied") : "SVG"}</span>
-          </button>
+          <div className="ru-chart-actions">
+            <button
+              type="button"
+              className="ru-chart-copy"
+              onClick={() => void copySvg()}
+              aria-label={t("copySvg")}
+              title={copiedSvg ? t("copied") : t("copySvg")}
+            >
+              {copiedSvg ? (
+                <Check size={12} aria-hidden="true" />
+              ) : (
+                <Copy size={12} aria-hidden="true" />
+              )}
+              <span>{copiedSvg ? t("copied") : "SVG"}</span>
+            </button>
+            <button
+              type="button"
+              className="ru-chart-copy"
+              disabled={pngState === "saving"}
+              onClick={() => void exportPng(node.caption ?? kindLabel)}
+              aria-label={t("exportPng")}
+              title={pngState === "saved" ? t("exportedPng") : t("exportPng")}
+            >
+              {pngState === "saved" ? (
+                <Check size={12} aria-hidden="true" />
+              ) : (
+                <Download size={12} aria-hidden="true" />
+              )}
+              <span>
+                {pngState === "saved"
+                  ? t("exportedPng")
+                  : pngState === "failed"
+                    ? t("failed")
+                    : "PNG"}
+              </span>
+            </button>
+          </div>
         </div>
         <div className="ru-chart-canvas">
           <svg
@@ -315,7 +367,13 @@ function ChartImpl({
         <figcaption>
           {node.kind === "donut"
             ? categories.map((label, index) => (
-                <span key={`${index}:${label}`}>
+                <span
+                  key={`${index}:${label}`}
+                  className="ru-chart-donut-legend-item"
+                  data-active={safeHover === index || undefined}
+                  onPointerEnter={() => setHover(index)}
+                  onPointerLeave={() => setHover(null)}
+                >
                   <i style={{ background: COLORS[index % COLORS.length] }} />
                   {label}
                   <strong>
@@ -329,13 +387,19 @@ function ChartImpl({
             : multi
               ? allSeries.map((entry, index) => {
                   const hidden = hiddenSeries.has(index);
+                  const isLastVisible =
+                    !hidden && activeSeriesEntries.length <= 1;
                   return (
                     <button
                       type="button"
                       key={`${index}:${entry.label}`}
                       className="ru-chart-legend-btn"
                       aria-pressed={!hidden}
+                      aria-disabled={isLastVisible || undefined}
                       data-hidden={hidden || undefined}
+                      title={
+                        isLastVisible ? t("chartKeepOneSeries") : undefined
+                      }
                       onClick={() => toggleSeries(index)}
                     >
                       <i
