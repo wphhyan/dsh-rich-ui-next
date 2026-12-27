@@ -1,7 +1,7 @@
 # DSH 集成契约（dsh-rich-ui-next）
 
 本文记录插件与 DeepSeek Harness（DSH）之间的接口，对应当前验证目标
-**DSH 0.3.0-rc.5**（桌面端 `0.3.0-rc.5`，`cordis 4.2.1`、`schemastery 3.20.1`、`react ^19.3.1`；CLI/Web 同样适用 `0.3.x` 契约）。
+**DSH `0.3.0-rc.5` & `0.4.0-rc.1` / `0.4.x`**（`0.3.0-rc.5` 桌面端实测；`0.4.0-rc.1` 源码契约核对：`cordis 4.3.0`、`schemastery 3.21.0`、`react ^19.3.1`；CLI/Web 同样适用）。
 改适配前先读本文与 [DEVELOPMENT.md](./DEVELOPMENT.md)。
 
 ## 定位
@@ -28,7 +28,7 @@ Node 宿主插件和浏览器客户端插件，通过 `cordis.patch.yml` 挂到�
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": { "platform": "web" }
   },
-  "engines": { "dsh": ">=0.2.2-rc.1 <0.4.0", "node": ">=22.19.0" }
+  "engines": { "dsh": ">=0.2.2-rc.1 <0.5.0", "node": ">=22.19.0" }
 }
 ```
 
@@ -46,14 +46,15 @@ Node 宿主插件和浏览器客户端插件，通过 `cordis.patch.yml` 挂到�
 
 ### 系统提示段
 
-- 名称 `rich-ui:fence`，order 用
-  `ctx.systemPrompt.getSectionOrder("STRUCTURED_OUTPUT")`（缺省 9900），
-  `interpolate: false`。
+- 名称 `rich-ui:fence`，order 由 `resolveSectionOrder(ctx.systemPrompt)` 解析：
+  - DSH `0.2.2` / `0.3.x`：取 `getSectionOrder("STRUCTURED_OUTPUT")`（`9900`）。
+  - DSH `0.4.0+`（已移除 `STRUCTURED_OUTPUT`）：取 `getSectionOrder("DELIVERABLE_FILE_REFERENCES") + 500`（`9500`，位于可复用指令之后、`HARNESS_SOURCE` `10000` 之前）。
+  - 宿主/测试替身无 `getSectionOrder` 或未定义上述键时回退 `9900`。
+  - `interpolate: false`。
 - `text` 是 **assembly provider**：`(assembly) => buildSection(hasTool,
   mode)`。每次组装时现算，而不是注册时写死。
 - 正文来自 `prompt-rich-ui/prompt.md`，再加 `lead`（由 `promptMode` 决定）、
   参考文件路径与“是否可用校验工具”的说明行。
-- 宿主/测试替身没有 `getSectionOrder` 时用 9900。
 
 ### 工具可用性（0.3.0-rc.3 的关键点）
 
@@ -193,6 +194,7 @@ DSH `0.3.0-rc.5` 在聊天视图中提供了 `conversation.chat.markdown.fence`�
 
 ## 版本兼容
 
+- DSH 0.4.0-rc.1 / 0.4.x：已核对 `@deepseek-ai/dsh@0.4.0-rc.1` 变更与源码契约——放宽 `engines.dsh` 至 `>=0.2.2-rc.1 <0.5.0`；`dsh-system-prompt` 移除 `STRUCTURED_OUTPUT` 后通过 `resolveSectionOrder` 回退到 `DELIVERABLE_FILE_REFERENCES + 500`（`9500`）；未使用点号关联服务键（`remote.*` / `connection.authentication` / `uiSession.*`）、`ctx.timer` 或已移除的正文宽度变量（`--dsh-chat-content-width` / `--dsh-composer-card-max-width`，`.rich-ui` 已使用 `width: 100%`）；`conversation.chat.markdown.fence`、`plugins.row.config`、`sidebarRight.openTabIn`、`dsh-tools`、`dsh-client-modules` 与 `schemastery 3.21.0` 契约均保持兼容。
 - DSH 0.3.x：`systemPrompt.section` 的 provider 形式可用；
   `tools.get(name, scope)` 按作用域过滤（已在 0.3.0-rc.3 / 0.3.0-rc.4 / 0.3.0-rc.5 实测）。
   老宿主没有 `tools.get` 或尚无工具根时回退为“工具可用”。

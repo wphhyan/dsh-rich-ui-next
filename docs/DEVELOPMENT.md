@@ -38,8 +38,8 @@ npm run check          # build + build:plugin + test + 浏览器端测试（Dock
 
 本仓库是 [kyoukisu/dsh-rich-ui](https://github.com/kyoukisu/dsh-rich-ui)
 （v0.6.2，MIT）的 fork。`package.json` 声明 `engines.dsh:
->=0.2.2-rc.1 <0.4.0`；当前验证目标与主要适配版本是 DSH `0.3.0-rc.5`
-（其他 0.3.x 未逐一实测，升级 DSH 后按“改 DSH 适配”核对）。
+>=0.2.2-rc.1 <0.5.0`；当前验证目标与主要适配版本是 DSH `0.3.0-rc.5` 与 `0.4.0-rc.1`
+（其他版本未逐一实测，升级 DSH 后按“改 DSH 适配”核对）。
 
 ## 目录地图
 
@@ -117,8 +117,9 @@ docs/                  设计、兼容性、性能等记录（README 里有索�
 
 - `export const inject = ["systemPrompt", "tools"]`
 - `buildSection(hasTool, mode)` 以 `prompt-rich-ui/prompt.md` 为正文拼出
-  system prompt 段（`name: "rich-ui:fence"`，order 取
-  `getSectionOrder("STRUCTURED_OUTPUT")`，缺省 9900）。
+  system prompt 段（`name: "rich-ui:fence"`，order 由 `resolveSectionOrder` 解析：
+  优先 `STRUCTURED_OUTPUT`；DSH 0.4+ 无该键时取 `DELIVERABLE_FILE_REFERENCES + 500`，
+  缺省 9900）。
 - `buildValidateTool()` 返回 `rich_ui_validate` 工具定义：入参
   `document`（完整 JSON 字符串）或 `helpFor`（内联 schema 帮助），
   内部调用 `validateRichSpec`，最多一次返回 8 条带 `$.nodes[i].field`

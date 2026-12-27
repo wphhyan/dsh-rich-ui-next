@@ -107,7 +107,7 @@ export const Config = buildConfigSchema();
 
 interface HostContext {
   systemPrompt: {
-    getSectionOrder?(name: string): number;
+    getSectionOrder?(name: string): number | undefined;
     section(section: {
       name: string;
       order: number;
@@ -407,6 +407,30 @@ function readOption<T>(
   return (val === undefined ? fallback : val) as T;
 }
 
+const DEFAULT_SECTION_ORDER = 9900;
+
+/**
+ * Resolve prompt section placement across DSH versions:
+ * - DSH 0.2.2 / 0.3.x exposes `STRUCTURED_OUTPUT` (9900).
+ * - DSH 0.4.0+ removed `STRUCTURED_OUTPUT`; place reusable rich-ui
+ *   instructions right after `DELIVERABLE_FILE_REFERENCES` (9000) and
+ *   before process-specific `HARNESS_SOURCE` (10000).
+ * - Hosts/stubs without `getSectionOrder` fall back to 9900.
+ */
+export function resolveSectionOrder(
+  systemPrompt: HostContext["systemPrompt"],
+): number {
+  if (typeof systemPrompt.getSectionOrder === "function") {
+    const structured = systemPrompt.getSectionOrder("STRUCTURED_OUTPUT");
+    if (Number.isFinite(structured)) return structured as number;
+    const deliverables = systemPrompt.getSectionOrder(
+      "DELIVERABLE_FILE_REFERENCES",
+    );
+    if (Number.isFinite(deliverables)) return (deliverables as number) + 500;
+  }
+  return DEFAULT_SECTION_ORDER;
+}
+
 export function apply(
   ctx: HostContext,
   config?: PluginConfig,
@@ -445,13 +469,9 @@ export function apply(
   let disposePrompt: Disposable;
   if (promptMode !== "off") {
     try {
-      const order =
-        typeof ctx.systemPrompt.getSectionOrder === "function"
-          ? ctx.systemPrompt.getSectionOrder("STRUCTURED_OUTPUT")
-          : 9900;
       disposePrompt = ctx.systemPrompt.section({
         name: "rich-ui:fence",
-        order: Number.isFinite(order) ? order : 9900,
+        order: resolveSectionOrder(ctx.systemPrompt),
         text: (assembly) => buildSection(toolAvailable(assembly), promptMode),
         interpolate: false,
       });

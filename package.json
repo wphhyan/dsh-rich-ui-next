@@ -1,7 +1,7 @@
 {
   "name": "dsh-rich-ui-next",
-  "version": "1.1.0",
-  "description": "ChatGPT-style rich answers inside DeepSeek Harness (DSH 0.3+ compatible fork of dsh-rich-ui): entity panels, KPI cards, charts, tables, layers and local controls.",
+  "version": "1.2.0",
+  "description": "ChatGPT-style rich answers inside DeepSeek Harness (DSH 0.3 / 0.4 compatible fork of dsh-rich-ui): entity panels, KPI cards, charts, tables, layers and local controls.",
   "author": "wphhyan",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
@@ -34,7 +34,7 @@
     }
   },
   "engines": {
-    "dsh": ">=0.2.2-rc.1 <0.4.0",
+    "dsh": ">=0.2.2-rc.1 <0.5.0",
     "node": ">=22.19.0"
   },
   "repository": {

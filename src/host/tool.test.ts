@@ -4,6 +4,7 @@ import {
   buildConfigSchema,
   buildSection,
   buildValidateTool,
+  resolveSectionOrder,
 } from "./index";
 import { parseRichSpec } from "../core/schema";
 
@@ -244,5 +245,54 @@ describe("buildConfigSchema resolution", () => {
       resolve: () => "/bad/schemastery.cjs",
     });
     expect(buildConfigSchema({ loader: invalid })).toBeUndefined();
+  });
+});
+
+describe("resolveSectionOrder across DSH versions", () => {
+  it("uses STRUCTURED_OUTPUT when provided (DSH 0.3.x)", () => {
+    const order = resolveSectionOrder({
+      section: vi.fn(),
+      getSectionOrder: (name) =>
+        name === "STRUCTURED_OUTPUT"
+          ? 9900
+          : name === "DELIVERABLE_FILE_REFERENCES"
+            ? 9000
+            : undefined,
+    });
+    expect(order).toBe(9900);
+  });
+
+  it("falls back to DELIVERABLE_FILE_REFERENCES + 500 when STRUCTURED_OUTPUT is absent (DSH 0.4.x)", () => {
+    const order = resolveSectionOrder({
+      section: vi.fn(),
+      getSectionOrder: (name) =>
+        name === "DELIVERABLE_FILE_REFERENCES" ? 9000 : undefined,
+    });
+    expect(order).toBe(9500);
+  });
+
+  it("falls back to 9900 when neither key is defined or getSectionOrder is absent", () => {
+    expect(
+      resolveSectionOrder({
+        section: vi.fn(),
+        getSectionOrder: () => undefined,
+      }),
+    ).toBe(9900);
+    expect(resolveSectionOrder({ section: vi.fn() })).toBe(9900);
+  });
+
+  it("passes the resolved DSH 0.4 section order when apply registers the prompt", () => {
+    const section = vi.fn();
+    apply({
+      systemPrompt: {
+        getSectionOrder: (name) =>
+          name === "DELIVERABLE_FILE_REFERENCES" ? 9000 : undefined,
+        section,
+      },
+      tools: { register: vi.fn(() => vi.fn()) },
+    });
+    expect(section).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "rich-ui:fence", order: 9500 }),
+    );
   });
 });
