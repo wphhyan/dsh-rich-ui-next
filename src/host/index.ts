@@ -12,7 +12,7 @@ import {
 export const name = "dsh-rich-ui-next";
 export const inject = ["systemPrompt", "tools"];
 
-export type PromptMode = "default" | "on-demand" | "off";
+export type PromptMode = "default" | "always" | "on-demand" | "off";
 
 export interface PluginConfig {
   promptMode?: PromptMode;
@@ -92,11 +92,18 @@ export function buildConfigSchema(options?: {
       promptMode: markVolatile(
         z
           .union([
-            z.const("default").description("默认智能启用（推荐）"),
+            z
+              .const("default")
+              .description("ChatGPT 结构化排版 + 富交互增强（推荐）"),
+            z
+              .const("always")
+              .description(
+                "全量 Rich UI 模式（除极简确认外均用 Rich UI 卡片呈现）",
+              ),
             z
               .const("on-demand")
               .description(
-                "按需触发（仅在要求卡片/看板/对比时使用，节省 Token）",
+                "轻量按需模式（保持清晰 Markdown，仅明确要求时触发 Rich UI）",
               ),
             z
               .const("off")
@@ -187,7 +194,7 @@ export const SCHEMA_HELP: Readonly<Record<string, string>> = Object.freeze({
     'entities[]: {id, kind, title, subtitle?, description?, image?, images?:(url|{src,alt,caption})[], facts?:[{label,value}], cast?:[{name,role?,image?}], sources?:[{title,url}], related?:id[], badge?:{label,tone?}, thumbShape?:"poster"|"square"|"landscape", galleryLayout?:"paired"|"single"}. Display with entity-list(entityIds,layout?:"compact"|"feature",searchable?,searchPlaceholder?) or entity-ref(entityId).',
   expr: 'Expr: scalar | {state:"key"} | {op, args:Expr[]}. Ops: add, sub, mul, div, mod, pow(<=1000), min, max, clamp(v,lo,hi), abs, round(x,d?), fixed(x,d?), floor, ceil, eq, ne, gt, gte, lt, lte(supports YYYY-MM-DD), and, or, not, if(cond,then,else), coalesce(...), concat(...), format(tpl,...).',
   layout:
-    'Layout: stack/row/grid/card({children,gap?,columns?(grid/row 1..12),title?}), carousel({children}), accordion({items:[{id,title,subtitle?,defaultOpen?,children}],multiple?}), timeline({items:[{id,time,title,detail?,tone?,icon?}],caption?}), conditional({when:Expr,children,elseChildren?}), popover({label,children}), tooltip({label,text}), diagram({steps:[{id,label,detail?,tone?,connector?,depth?:0|1|2}],direction?,caption?}), layers({layers:[{title,detail?,icon?,tone?,items?|layers?}],caption?}), callout({content,title?,tone?:"info"|"success"|"warning"|"error"|"danger"}), divider({label?}), meta({items:[{text,icon?}]}).',
+    'Layout: stack/row/grid/card({children,gap?,columns?(grid/row 1..12),title?}), carousel({children}), checklist({title?,items:[{text:Expr,status?:"done"|"warning"|"error"|"info"|"pending",detail?:Expr,icon?}]}), accordion({items:[{id,title,subtitle?,defaultOpen?,children}],multiple?}), timeline({items:[{id,time,title,detail?,tone?,icon?}],caption?}), conditional({when:Expr,children,elseChildren?}), popover({label,children}), tooltip({label,text}), diagram({steps:[{id,label,detail?,tone?,connector?,depth?:0|1|2}],direction?,caption?}), layers({layers:[{title,detail?,icon?,tone?,items?|layers?}],caption?}), callout({content,title?,tone?:"info"|"success"|"warning"|"error"|"danger"}), divider({label?}), meta({items:[{text,icon?}]}).',
   media:
     'Media (http/https only): image({src,alt,caption?}), image-group({alt, src?:url[] | items?:[{src,alt,caption?}], label?, presentation?:"button"|"gallery"}), video({src,poster?,title?,caption?}), audio({src,title?,caption?}), code({code,language?,title?,lineNumbers?}).',
 });
@@ -403,9 +410,11 @@ export function buildSection(
 ): string {
   const body = readFileSync(PROMPT_PATH, "utf8").trim();
   const lead =
-    mode === "on-demand"
-      ? "Use a fenced rich-ui block when the user asks for a visual layout, dashboard, calculator, comparison card, or rich collection. Otherwise keep ordinary replies in concise prose or Markdown. This language is NOT dsh-ui."
-      : "Use a fenced rich-ui block for collections and comparisons by default: product, film, anime, book or place lists, dashboards, quotes and calculators. Keep single facts and short explanations as prose. This language is NOT dsh-ui.";
+    mode === "always"
+      ? "Use a fenced rich-ui block by default for every substantive reply (troubleshooting, upgrades, checklists, comparisons, dashboards, collections). Organize with `callout`, `stat`/`meta`, `divider`, `table`, and `checklist`. Only 1-line acknowledgements stay prose. This language is NOT dsh-ui."
+      : mode === "on-demand"
+        ? "Structure replies cleanly in scannable Markdown (conclusion first, headings/`---`, tables, `✅`/`⚠️`/`❌` checklists, short paragraphs — never prose walls). Use a fenced rich-ui block when asked for visual layouts, dashboards, charts, calculators, comparisons, or collections. This language is NOT dsh-ui."
+        : "Structure every substantive reply like ChatGPT: 1-sentence conclusion first, headings/`---` dividers, tables for upgrades/benchmarks, `✅`/`⚠️`/`❌` checklists, separate deliverables, and 2–3 line paragraphs (no prose walls). Emit a fenced rich-ui block for charts, KPIs, calculators, collections, diagrams/layers/timelines, exportable tables, or `checklist`/`callout` reports. This language is NOT dsh-ui.";
   const refs = hasTool
     ? `Need fields? Call \`rich_ui_validate({helpFor:"chart"|"table"|"stat"|"controls"|"entities"|"expr"|"layout"|"media"})\` (disk refs: ${SKILL_DIR}/references/schema.md, ${SKILL_DIR}/references/examples.md).`
     : `Reference files (only if needed): ${SKILL_DIR}/references/schema.md and ${SKILL_DIR}/references/examples.md.`;

@@ -114,8 +114,12 @@ const MESSAGES = {
     settingsPromptModeLabel: "Prompt injection mode",
     settingsPromptModeHint:
       "Controls when the rich-ui output instructions are injected into the system prompt.",
-    settingsPromptModeDefault: "Default (recommended)",
-    settingsPromptModeOnDemand: "On demand (when asked for cards or charts)",
+    settingsPromptModeDefault:
+      "Structured Markdown + Rich UI enhancement (recommended)",
+    settingsPromptModeAlways:
+      "Always Rich UI (wrap substantive replies in rich-ui blocks)",
+    settingsPromptModeOnDemand:
+      "Clean Markdown + on-demand Rich UI (trigger only when asked)",
     settingsPromptModeOff: "Off (keep client renderer only, zero extra tokens)",
     settingsValidateToolLabel: "Pre-emit schema validation tool",
     settingsValidateToolHint:
@@ -214,8 +218,11 @@ const MESSAGES = {
     settingsUnavailable: "当前宿主或运行时未开放该插件的配置项。",
     settingsPromptModeLabel: "提示词注入模式",
     settingsPromptModeHint: "控制何时向系统提示词注入 rich-ui 输出规范。",
-    settingsPromptModeDefault: "默认智能启用（推荐）",
-    settingsPromptModeOnDemand: "按需触发（仅在要求卡片/图表/对比时使用）",
+    settingsPromptModeDefault: "ChatGPT 结构化排版 + 富交互增强（推荐）",
+    settingsPromptModeAlways:
+      "全量 Rich UI 模式（实质回复默认用 Rich UI 卡片呈现）",
+    settingsPromptModeOnDemand:
+      "轻量按需模式（清晰 Markdown，仅明确要求时触发 Rich UI）",
     settingsPromptModeOff: "关闭提示词注入（仅保留客户端渲染器）",
     settingsValidateToolLabel: "启用预校验工具",
     settingsValidateToolHint:

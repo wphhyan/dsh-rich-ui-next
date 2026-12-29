@@ -190,6 +190,18 @@ export interface EntityListNode extends NodeBase {
   searchable?: boolean;
   searchPlaceholder?: string;
 }
+export type ChecklistStatus = "done" | "warning" | "error" | "info" | "pending";
+export interface ChecklistItem {
+  text: Expr;
+  status?: ChecklistStatus;
+  detail?: Expr;
+  icon?: string;
+}
+export interface ChecklistNode extends NodeBase {
+  type: "checklist";
+  title?: string;
+  items: ChecklistItem[];
+}
 export interface AccordionItem {
   id: string;
   title: string;
@@ -412,6 +424,7 @@ export type RichNode =
   | ProgressNode
   | StatusNode
   | DiagramNode
+  | ChecklistNode
   | AccordionNode
   | TimelineNode
   | VideoNode

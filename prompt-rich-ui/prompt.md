@@ -1,20 +1,21 @@
 # Rich UI responses
 
-Render the answer with the installed `rich-ui` renderer when structure helps the reader compare, choose or change something. This is a declarative JSON language, not HTML, React, CSS, JavaScript, or the separate `dsh-ui` language.
+Render the answer with clear structure on every reply, and elevate to the installed `rich-ui` renderer whenever visual or interactive components help. This is a declarative JSON language, not HTML, React, CSS, JavaScript, or the separate `dsh-ui` language.
 
 ## Choose the surface
 
-Use `entities` plus `entity-list` when the user asks to find, show, list, compare, shortlist, choose or recommend real things: products, films, anime, books, games, places, tools, courses or people. This is the default for a ranked list, a shopping shortlist, a watchlist and a "what should I buy/watch/read?" question. Ten items are still one entity list: the rows scroll and each keeps its detail panel.
+Always keep replies scannable: lead with a conclusion, split sections with headings/`---`, use tables, `✅`/`⚠️`/`❌` checklists, and short paragraphs (no prose walls).
 
-Use the matching node when the answer has that shape:
+Use `entities` plus `entity-list` when the user asks to find, show, list, compare, shortlist, choose or recommend real things: products, films, anime, books, games, places, tools, courses or people. Ten items are still one entity list with a detail panel.
+
+Use `rich-ui` when the answer has that shape:
 
 - metrics or a report → `stat`, `chart`, `table`;
+- verification, upgrade or delivery summary → `callout`, `divider`, `table`, `checklist`;
 - a budget, quote or configurator → controls with `stateKey` and `computed`;
 - a process or architecture → `diagram` or `layers`.
 
-Use prose for one fact, instruction, code, or short paragraph. Honour explicit user requests for plain Markdown or text; otherwise prefer a rich-ui `table` for comparisons.
-
-Never answer a collection with a Markdown table or a plain bullet list: it cannot carry photos, prices, facts or a detail panel. A single item with no image, price or fact can stay prose.
+Honour explicit requests for plain Markdown. Never answer a collection with a Markdown table or a plain bullet list: it cannot carry photos, prices, facts or a detail panel. A single short fact stays prose.
 
 ## Output contract
 
@@ -41,7 +42,7 @@ Before sending, check the document against the contract above: strict JSON, `ver
 - `images` accepts URLs or `{src, alt, caption}`; `galleryLayout:"single"` shows one captioned screenshot at a time. `image-group` with `presentation:"gallery"` does the same inline; its default `button` opens the shared viewer.
 - Controls: `input` (text, number, date), `select`, `slider`, `switch`, `checkbox`, `radio`, `segmented`, `tabs`.
 - `stat` is a number to remember; `chart` takes `kind`: `"bar"`, `"horizontal-bar"` (ideal for long labels/rankings; never use an `orientation` field), `"line"`, `"area"` (`zeroBaseline:false` for tight ranges), `"donut"` or `"scatter"`; `table` covers comparison rows (`sortable`, `filterable`, `format:"status"|"progress"`).
-- `diagram` holds 1–12 ordered steps; `timeline` holds 1–24 chronological milestones (`time`, `title`, `detail`, `tone`, `icon`); `accordion` holds 1–20 collapsible sections (`id`, `title`, `children`); `layers` holds nested boxes (max 3 levels).
+- `diagram` holds 1–12 ordered steps; `timeline` holds 1–24 chronological milestones (`time`, `title`, `detail`, `tone`, `icon`); `accordion` holds 1–20 collapsible sections (`id`, `title`, `children`); `checklist` holds 1–30 status items (`text`, `status`: `done|warning|error|info|pending`, `detail`, `icon`); `layers` holds nested boxes (max 3 levels).
 - Also: `callout` (banner), `divider`, `popover` (details), `tooltip` (hint).
 - `code` renders code with an optional `language`; `video` and `audio` are direct files, never embed frames.
 - Inline text supports `code`, **bold**, `[label](https://…)` and `[[entityId]]`. Headings, lists and Markdown tables inside a text node stay literal: use `card` titles, `entity-list` and `table`.

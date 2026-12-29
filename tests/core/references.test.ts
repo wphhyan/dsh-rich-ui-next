@@ -28,6 +28,7 @@ describe("prompt reference documents", () => {
       "carousel",
       "chart",
       "checkbox",
+      "checklist",
       "code",
       "computed",
       "conditional",

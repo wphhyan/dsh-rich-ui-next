@@ -1,6 +1,6 @@
 # Upgrade roadmap
 
-Status updated for **v1.4.0**. Items marked `[x]` are shipped and verified; see `README.md` and `PARITY.md` for user-facing details.
+Status updated for **v1.5.0**. Items marked `[x]` are shipped and verified; see `README.md` and `PARITY.md` for user-facing details.
 
 ## Phase 1 · v1.2.1 — Runtime hardening & release closure
 
@@ -29,7 +29,14 @@ Status updated for **v1.4.0**. Items marked `[x]` are shipped and verified; see 
 - [x] One-click themed standalone SVG & 2x PNG export honoring light/dark theme tokens across all chart kinds including `scatter`.
 - [x] Re-measured near-budget documents via `npm run bench` (`scripts/bench.mjs`) and updated `docs/PERFORMANCE.md`.
 
-## Phase 4 · v1.5.0+ — Follow-up & exploration
+## Phase 4 · v1.5.0 — ChatGPT-style structured replies & `checklist` node
+
+- [x] Default `promptMode` upgraded to ChatGPT-style clean Markdown structure (conclusion first, clear headings/`---` dividers, tables, `✅`/`⚠️`/`❌` checklists, separate deliverables) + Rich UI elevation.
+- [x] New `always` `promptMode` option (live-switchable via DSH `volatile` config) for wrapping substantive replies in `rich-ui` blocks.
+- [x] First-class `checklist` node (`done` / `warning` / `error` / `info` / `pending`, inline markdown/entity chips, expressions, custom Lucide icons, max 30 items) + upgraded labeled `divider` section headers.
+- [x] New upgrade/verification/delivery report example in `prompt-rich-ui/references/examples.md`.
+
+## Phase 5 · v1.6.0+ — Follow-up & exploration
 
 - [ ] Live desktop acceptance on DSH `0.4.x` stable once available locally.
 - [ ] Evaluate lightweight declarative JSON DAG flowcharts (no heavy third-party graph engine).

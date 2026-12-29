@@ -38,6 +38,7 @@ import { ZoomableImage } from "./ZoomableImage";
 import { resolveIcon } from "./icons";
 import { Accordion } from "./blocks/Accordion";
 import { Chart } from "./blocks/Chart";
+import { Checklist } from "./blocks/Checklist";
 import { CodeBlock } from "./blocks/CodeBlock";
 import { Timeline } from "./blocks/Timeline";
 import {
@@ -428,6 +429,16 @@ export function RichResponse({
           return <Status key={key} node={n} />;
         case "diagram":
           return <Diagram key={key} node={n} />;
+        case "checklist":
+          return (
+            <Checklist
+              key={key}
+              node={n}
+              evaluateExpr={ev}
+              entities={spec.entities}
+              onEntity={openEntity}
+            />
+          );
         case "layers":
           return <Layers key={key} node={n} />;
         case "meta":

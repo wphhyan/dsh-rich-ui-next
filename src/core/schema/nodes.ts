@@ -51,7 +51,7 @@ export interface NodeValidationContext {
 const NODE_TYPE_HINTS: Record<string, string> = {
   heading: 'use type "text" with variant "title" or "subtitle"',
   paragraph: 'use type "text"',
-  list: 'use type "entity-list" or "stack"',
+  list: 'use type "checklist", "entity-list" or "stack"',
   metric: 'use type "stat"',
   kpi: 'use type "stat"',
   badge: 'use type "status"',
@@ -263,6 +263,35 @@ export function validateNode(
         if (o.searchable !== true)
           fail(`${path}.searchPlaceholder: searchPlaceholder needs searchable`);
       }
+      break;
+    }
+    case "checklist": {
+      check(["items"], ["title"]);
+      if (o.title !== undefined) str(o.title, `${path}.title`);
+      if (!Array.isArray(o.items) || o.items.length === 0)
+        fail(`${path}.items: Checklist needs items`);
+      if ((o.items as unknown[]).length > 30)
+        fail(`${path}.items: Too many checklist items (max 30)`);
+      arr(
+        o.items,
+        (entry, i) => {
+          const cp = `${path}.items[${i}]`;
+          const item = obj(entry, cp);
+          fields(item, ["text"], ["status", "detail", "icon"], cp);
+          validateClonedExpr(item.text, `${cp}.text`);
+          if (item.status !== undefined)
+            choice(
+              item.status,
+              ["done", "warning", "error", "info", "pending"],
+              `${cp}.status`,
+            );
+          if (item.detail !== undefined)
+            validateClonedExpr(item.detail, `${cp}.detail`);
+          if (item.icon !== undefined)
+            iconName(item.icon, `${cp}.icon`, "checklist icon");
+        },
+        `${path}.items`,
+      );
       break;
     }
     case "accordion": {

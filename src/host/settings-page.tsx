@@ -7,7 +7,7 @@ export const SETTINGS_SLOT_NAME = "plugins.row.config";
 export const SETTINGS_NAMESPACE = "rich-ui-next";
 export const SETTINGS_SLOT_KEY = `dsh-rich-ui-next#${SETTINGS_NAMESPACE}`;
 
-type PromptMode = "default" | "on-demand" | "off";
+type PromptMode = "default" | "always" | "on-demand" | "off";
 
 export type ConfigPathOp =
   | {
@@ -62,7 +62,7 @@ function readPromptMode(
   value: Record<string, unknown> | undefined,
 ): PromptMode {
   const raw = value?.promptMode;
-  if (raw === "on-demand" || raw === "off") return raw;
+  if (raw === "always" || raw === "on-demand" || raw === "off") return raw;
   return "default";
 }
 
@@ -245,6 +245,7 @@ export function makeSettingsPage(
             }
           >
             <option value="default">{t("settingsPromptModeDefault")}</option>
+            <option value="always">{t("settingsPromptModeAlways")}</option>
             <option value="on-demand">{t("settingsPromptModeOnDemand")}</option>
             <option value="off">{t("settingsPromptModeOff")}</option>
           </select>

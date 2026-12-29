@@ -147,36 +147,53 @@ describe("rich_ui_validate host tool", () => {
     expect(get).toHaveBeenCalledWith("rich_ui_validate", "chat");
   });
 
-  it("makes collections the default and keeps one decision ladder", () => {
+  it("makes ChatGPT-style structure the default and keeps one decision ladder", () => {
     const section = buildSection();
     expect(section).toContain("## Choose the surface");
     expect(section).toContain(
       "Never answer a collection with a Markdown table",
     );
-    expect(section).toContain("collections and comparisons by default");
+    expect(section).toContain("Structure every substantive reply like ChatGPT");
     expect(section).toContain("anime");
     expect(section).toContain("Stop after two failed validations");
     expect(section).toContain('"entity-list"');
     expect(section).not.toContain("Use this skill for");
     expect(section).not.toContain("Do not force every answer into UI");
+
+    const always = buildSection(true, "always");
+    expect(always).toContain(
+      "Use a fenced rich-ui block by default for every substantive reply",
+    );
+    const onDemand = buildSection(true, "on-demand");
+    expect(onDemand).toContain(
+      "Structure replies cleanly in scannable Markdown",
+    );
   });
 
-  it("keeps the inline example valid and the prompt within budget", () => {
-    const section = buildSection();
-    const block = /```rich-ui\n([\s\S]*?)\n```/.exec(section)?.[1];
-    expect(block).toBeTruthy();
-    const spec = parseRichSpec(JSON.parse(block!));
-    expect(spec.entities).toHaveLength(1);
-    expect(spec.nodes.map((node) => node.type)).toEqual([
-      "text",
-      "entity-list",
-    ]);
-    const normalized = section.replace(
-      /\/[^\n]*?\/references\/(schema|examples)\.md/g,
-      "<skill>/references/$1.md",
-    );
-    const words = normalized.split(/\s+/).filter(Boolean).length;
-    expect(words).toBeLessThan(1250);
+  it("advertises checklist in rich_ui_validate layout help", async () => {
+    const result = await buildValidateTool().execute({ helpFor: "layout" }, {});
+    expect(result.valid).toBe(true);
+    expect(String(result.help)).toContain("checklist(");
+  });
+
+  it("keeps the inline example valid and the prompt within budget for all active modes", () => {
+    for (const mode of ["default", "always", "on-demand"] as const) {
+      const section = buildSection(true, mode);
+      const block = /```rich-ui\n([\s\S]*?)\n```/.exec(section)?.[1];
+      expect(block).toBeTruthy();
+      const spec = parseRichSpec(JSON.parse(block!));
+      expect(spec.entities).toHaveLength(1);
+      expect(spec.nodes.map((node) => node.type)).toEqual([
+        "text",
+        "entity-list",
+      ]);
+      const normalized = section.replace(
+        /\/[^\n]*?\/references\/(schema|examples)\.md/g,
+        "<skill>/references/$1.md",
+      );
+      const words = normalized.split(/\s+/).filter(Boolean).length;
+      expect(words).toBeLessThan(1250);
+    }
   });
 
   it("is advertised in the system prompt as a tool, not a chat message", () => {
@@ -305,7 +322,7 @@ describe("volatile config live reload", () => {
       return fn;
     });
 
-    let mode: "default" | "on-demand" | "off" = "default";
+    let mode: "default" | "always" | "on-demand" | "off" = "default";
     let enableTool = true;
     const config = {
       promptMode: { get: () => mode } as unknown as "default",
@@ -330,20 +347,26 @@ describe("volatile config live reload", () => {
     expect(registerTool).toHaveBeenCalledTimes(1);
     expect(registerSection).toHaveBeenCalledTimes(1);
     expect(sectionCalls[0]!.text()).toContain(
-      "collections and comparisons by default",
+      "Structure every substantive reply like ChatGPT",
     );
     expect(sectionCalls[0]!.text()).toContain(
       "The host registers the `rich_ui_validate` tool",
     );
 
-    // Switch default -> on-demand (live text callback updates without re-registering)
+    // Switch default -> always (live text callback updates without re-registering)
+    mode = "always";
+    listener?.(["promptMode"]);
+    expect(registerSection).toHaveBeenCalledTimes(1);
+    expect(sectionCalls[0]!.text()).toContain(
+      "Use a fenced rich-ui block by default for every substantive reply",
+    );
+
+    // Switch always -> on-demand (live text callback updates without re-registering)
     mode = "on-demand";
     listener?.(["promptMode"]);
     expect(registerSection).toHaveBeenCalledTimes(1);
     expect(disposePromptFns[0]).not.toHaveBeenCalled();
-    expect(sectionCalls[0]!.text()).toContain(
-      "when the user asks for a visual layout",
-    );
+    expect(sectionCalls[0]!.text()).toContain("when asked for visual layouts");
 
     // Disable validateTool -> disposes tool and removes tool instructions
     enableTool = false;
@@ -365,7 +388,7 @@ describe("volatile config live reload", () => {
     expect(registerTool).toHaveBeenCalledTimes(2);
     expect(registerSection).toHaveBeenCalledTimes(2);
     expect(sectionCalls[1]!.text()).toContain(
-      "collections and comparisons by default",
+      "Structure every substantive reply like ChatGPT",
     );
     expect(sectionCalls[1]!.text()).toContain(
       "The host registers the `rich_ui_validate` tool",

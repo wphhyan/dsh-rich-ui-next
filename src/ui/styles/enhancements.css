@@ -140,6 +140,74 @@
   border-left: 3px solid var(--ru-border-strong);
 }
 
+/* v1.5 Checklist ---------------------------------------------------------- */
+.ru-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ru-checklist-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 620;
+  color: var(--ru-ink);
+}
+.ru-checklist-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ru-checklist-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+}
+.ru-checklist-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--ru-info);
+}
+.ru-checklist-item[data-status="done"] .ru-checklist-icon {
+  color: var(--ru-success);
+}
+.ru-checklist-item[data-status="warning"] .ru-checklist-icon {
+  color: var(--ru-warning);
+}
+.ru-checklist-item[data-status="error"] .ru-checklist-icon {
+  color: var(--ru-danger);
+}
+.ru-checklist-item[data-status="info"] .ru-checklist-icon {
+  color: var(--ru-info);
+}
+.ru-checklist-item[data-status="pending"] .ru-checklist-icon {
+  color: var(--ru-muted);
+}
+.ru-checklist-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.ru-checklist-text {
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--ru-ink);
+  overflow-wrap: anywhere;
+}
+.ru-checklist-detail {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ru-muted);
+  overflow-wrap: anywhere;
+}
+
 /* v1.0 Accordion, Timeline, Chart SVG copy & Image Zoom ------------------- */
 .ru-accordion {
   display: flex;

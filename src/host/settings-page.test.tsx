@@ -89,6 +89,12 @@ describe("settings-page slot & v1.0.4 regressions", () => {
     });
     const select = container.querySelector("select") as HTMLSelectElement;
     expect(select?.value).toBe("default");
+    expect([...select.options].map((opt) => opt.value)).toEqual([
+      "default",
+      "always",
+      "on-demand",
+      "off",
+    ]);
   });
 
   it("submits only changed fields with expected revision and preserves values after save", async () => {

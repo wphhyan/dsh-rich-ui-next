@@ -405,7 +405,7 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
     expect(section).toHaveBeenCalledTimes(1);
     const text = section.mock.calls[0]![0].text;
     expect(String(typeof text === "function" ? text() : text)).toContain(
-      "when the user asks for a visual layout",
+      "when asked for visual layouts",
     );
     onDemandDispose?.();
   });

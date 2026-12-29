@@ -2,6 +2,61 @@
 
 Replace demonstration content with sourced real findings. These JSON blocks are also parser test fixtures. Example URLs are placeholders and must not be presented as research evidence.
 
+## Upgrade, verification & delivery report
+
+```json
+{
+  "version": 1,
+  "title": "Release 2.2.0 summary",
+  "nodes": [
+    {
+      "type": "callout",
+      "tone": "success",
+      "content": "2.2.0 local build and packaging completed; all regression tests passed."
+    },
+    { "type": "divider", "label": "一、本次升级内容" },
+    {
+      "type": "table",
+      "columns": [
+        { "key": "item", "label": "优化项目" },
+        { "key": "effect", "label": "实现效果" }
+      ],
+      "rows": [
+        {
+          "item": "多窗口共享心跳",
+          "effect": "同一会话共享定时器和状态快照计算"
+        },
+        {
+          "item": "设置页增量刷新",
+          "effect": "配置与统计未变化时返回 HTTP 304"
+        }
+      ]
+    },
+    { "type": "divider", "label": "二、验收结果" },
+    {
+      "type": "checklist",
+      "items": [
+        { "status": "done", "text": "17 个 Node 测试文件全部通过。" },
+        { "status": "done", "text": "中英文各 244 个文案键一致。" },
+        {
+          "status": "warning",
+          "text": "实际资源占用改善仍需在桌面端持续观察。"
+        }
+      ]
+    },
+    { "type": "divider", "label": "三、本地交付" },
+    {
+      "type": "meta",
+      "items": [
+        { "icon": "package", "text": "2.2.0 安装包" },
+        { "icon": "file-code", "text": "项目源码" },
+        { "icon": "file-text", "text": "更新日志" }
+      ]
+    }
+  ]
+}
+```
+
 ## Small result without unnecessary cards
 
 ```json

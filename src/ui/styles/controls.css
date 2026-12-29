@@ -138,7 +138,9 @@
 .ru-divider:has(span) {
   height: auto;
   background: none;
-  margin: 16px 0 8px;
+  border-top: 1px solid var(--ru-border);
+  padding-top: 14px;
+  margin: 14px 0 4px;
 }
 .ru-divider span {
   position: absolute;
@@ -156,12 +158,12 @@
   transform: none;
   padding: 0;
   background: none;
-  color: var(--ru-ink-soft);
-  font-size: 12px;
-  font-weight: 650;
+  color: var(--ru-ink);
+  font-size: 14.5px;
+  font-weight: 640;
   line-height: 1.45;
-  letter-spacing: 0.055em;
-  text-transform: uppercase;
+  letter-spacing: -0.01em;
+  text-transform: none;
 }
 
 /* Buttons and fields ------------------------------------------------------ */
