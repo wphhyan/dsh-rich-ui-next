@@ -499,6 +499,22 @@ export function apply(ctx: ClientContext): () => void {
       configFormListeners.delete(listener);
     };
   };
+  const safeGetService = <T,>(target: unknown, name: string): T | undefined => {
+    if (!target || typeof target !== "object") return undefined;
+    try {
+      const getter = (target as { get?: unknown }).get;
+      if (typeof getter === "function") {
+        return getter.call(target, name) as T | undefined;
+      }
+    } catch {
+      return undefined;
+    }
+    try {
+      return (target as Record<string, unknown>)[name] as T | undefined;
+    } catch {
+      return undefined;
+    }
+  };
   const resolveConfigFormsService = (
     target: unknown,
   ): LiveConfigForm | undefined => {
@@ -508,23 +524,11 @@ export function apply(ctx: ClientContext): () => void {
   };
   const resolveRemote = (): RemoteHost | undefined => {
     if (services.remote) return services.remote;
-    if (ctx.remote) return ctx.remote as RemoteHost;
-    try {
-      return ctx.get?.("remote") as RemoteHost | undefined;
-    } catch {
-      return undefined;
-    }
+    return safeGetService<RemoteHost>(ctx, "remote");
   };
-  const seedConfigForms =
-    ctx.configForms ??
-    (() => {
-      try {
-        return ctx.get?.("configForms");
-      } catch {
-        return undefined;
-      }
-    })();
-  services.configForm = resolveConfigFormsService(seedConfigForms);
+  services.configForm = resolveConfigFormsService(
+    safeGetService(ctx, "configForms"),
+  );
   const remoteConfigForm = createRemoteSettingsForm(resolveRemote);
   remoteConfigForm.connect();
   const compositeConfigForm = createCompositeConfigForm(
@@ -557,9 +561,7 @@ export function apply(ctx: ClientContext): () => void {
   let seatConfigForms: Disposable;
   try {
     seatConfigForms = ctx.inject?.(["configForms"], (injected) => {
-      const forms =
-        injected.get("configForms") ??
-        (injected as unknown as Record<string, unknown>).configForms;
+      const forms = safeGetService(injected, "configForms");
       services.configForm = resolveConfigFormsService(forms);
       notifyConfigForm();
       return () => {
@@ -570,8 +572,8 @@ export function apply(ctx: ClientContext): () => void {
   } catch (error) {
     console.warn("[rich-ui] configForms unavailable", error);
   }
-  const syncRemote = (next: RemoteHost | undefined) => {
-    if (next === services.remote) return;
+  const syncRemote = (next: RemoteHost | undefined, forceConnect = false) => {
+    if (next === services.remote && !forceConnect) return;
     services.remote = next;
     remoteConfigForm.connect();
     notifyConfigForm();
@@ -579,9 +581,7 @@ export function apply(ctx: ClientContext): () => void {
   let seatRemote: Disposable;
   try {
     seatRemote = ctx.inject?.(["remote"], (injected) => {
-      const next = (injected.get("remote") ??
-        (injected as unknown as Record<string, unknown>).remote) as
-        RemoteHost | undefined;
+      const next = safeGetService<RemoteHost>(injected, "remote");
       syncRemote(next);
       return () => {
         if (services.remote === next) syncRemote(undefined);
@@ -589,6 +589,23 @@ export function apply(ctx: ClientContext): () => void {
     });
   } catch (error) {
     console.warn("[rich-ui] remote unavailable", error);
+  }
+  let seatRemoteSettings: Disposable;
+  try {
+    seatRemoteSettings = ctx.inject?.(
+      ["remote", "remote:settings"],
+      (injected) => {
+        const next = safeGetService<RemoteHost>(injected, "remote");
+        if (next) syncRemote(next, true);
+        else {
+          remoteConfigForm.connect();
+          notifyConfigForm();
+        }
+        return () => {};
+      },
+    );
+  } catch (error) {
+    console.warn("[rich-ui] remote:settings unavailable", error);
   }
   // Slots are optional: a host without them keeps the in-page drawer.
   let seatSlots: Disposable;
@@ -650,6 +667,7 @@ export function apply(ctx: ClientContext): () => void {
     releaseHandle(seat, "sidebarRight seat release");
     releaseHandle(seatConfigForms, "configForms seat release");
     releaseHandle(seatRemote, "remote seat release");
+    releaseHandle(seatRemoteSettings, "remote:settings seat release");
     releaseHandle(seatSlots, "slots seat release");
     remoteConfigForm.dispose();
     entityTab?.dispose();

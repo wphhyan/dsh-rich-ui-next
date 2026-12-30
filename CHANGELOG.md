@@ -2,6 +2,21 @@
 
 本项目的所有重要变更均记录在此文件中。每次发版时，`.github/workflows/publish.yml` 会自动提取对应版本小节作为 GitHub Release 正文。
 
+## [1.5.3] - 2026-12-30
+
+修复 `v1.5.2` 在 DeepSeek Harness `0.4.0-rc.2` 的 Cordis 4.3.0 严格上下文代理上直接读取未注入属性触发 `AccessError` 导致插件加载中止、`部分插件未同步` 及「富交互视图」设置项消失的回归问题。
+
+### 修复
+- **安全读取 Cordis 服务引用**（`src/host/client.tsx`）：新增 `safeGetService()`，优先通过 `target.get(name)` 并在 `try/catch` 中读取服务，彻底移除对 `ctx.configForms` 与 `ctx.remote` 的裸属性访问，避免触发 `cannot get property "<name>" without inject`。
+- **补齐 `remote:settings` 注入监听**（`src/host/client.tsx`）：同时订阅 `["remote"]` 与 `["remote", "remote:settings"]`，确保网关挂载设置通道后自动触发 `remote.settings.describe()` 并刷新设置表单。
+- **新增严格 Cordis Context Proxy 回归测试**（`tests/ui/upgrades.test.tsx`）：模拟未注入属性即抛 `AccessError` 的 Cordis 代理环境，断言 `apply()` 不抛错、完整注册 4 个设置插槽，并能经 `remote.settings` 正确渲染提示词模式下拉框与预校验开关。
+
+### 注意事项
+- 升级后需完全退出（`⌘Q`）并重启 DeepSeek Harness，确认「部分插件未同步」提示消失且「设置 → 富交互视图」正常显示配置项。
+
+### 验证
+- 单元测试、`format:check`、`build`、`build:plugin`、`npm audit --audit-level=high` 与 `scripts/extract-release-notes.mjs` 全部通过。
+
 ## [1.5.2] - 2026-12-30
 
 修复 DeepSeek Harness `0.4.0-rc.2` 设置弹窗中「富交互视图」显示“当前宿主或运行时未开放该插件的配置项。”的问题与卡片右侧溢出，并打通 `CHANGELOG.md` 到 GitHub Release 正文的自动化发布流水线。

@@ -173,6 +173,7 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
     const disposeSlots = vi.fn();
     const disposeConfigForms = vi.fn();
     const disposeRemote = vi.fn();
+    const disposeRemoteSettings = vi.fn();
     const dispose = applyClient({
       sessions: {
         list: { getSnapshot: () => ({ ids: [] }) },
@@ -183,6 +184,8 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
         if (names.includes("sidebarRight")) return { dispose: disposeSidebar };
         if (names.includes("configForms"))
           return { dispose: disposeConfigForms };
+        if (names.includes("remote:settings"))
+          return { dispose: disposeRemoteSettings };
         if (names.includes("remote")) return { dispose: disposeRemote };
         return { dispose: disposeSlots };
       },
@@ -192,6 +195,123 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
     expect(disposeSlots).toHaveBeenCalledTimes(1);
     expect(disposeConfigForms).toHaveBeenCalledTimes(1);
     expect(disposeRemote).toHaveBeenCalledTimes(1);
+    expect(disposeRemoteSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("never triggers Cordis AccessError when reading uninjected services on a strict Context Proxy", async () => {
+    const registered: Array<{
+      options: { name: string; id?: string; key?: string };
+      component: React.ComponentType<Record<string, unknown>>;
+    }> = [];
+    const services: Record<string, unknown> = {
+      slots: {
+        inject(_name: string, cb: () => () => void) {
+          return cb();
+        },
+        register(
+          options: { name: string; id?: string; key?: string },
+          component: React.ComponentType<Record<string, unknown>>,
+        ) {
+          registered.push({ options, component });
+          return () => {};
+        },
+      },
+      remote: {
+        settings: {
+          describe: vi.fn(async () => ({
+            ok: true,
+            value: {
+              writable: true,
+              namespaces: [
+                {
+                  ns: "rich-ui-next",
+                  value: { promptMode: "always", validateTool: true },
+                  revision: 2,
+                  writable: true,
+                },
+              ],
+            },
+          })),
+        },
+      },
+    };
+    const makeProxy = (allowed: Set<string>) =>
+      new Proxy(
+        {
+          sessions: {
+            list: { getSnapshot: () => ({ ids: [] }) },
+            retainInfo: () => ({ getSnapshot: () => ({ retainedBy: {} }) }),
+            scope: () => undefined,
+          },
+          get(name: string) {
+            return allowed.has(name) ? services[name] : undefined;
+          },
+          inject(
+            names: string[],
+            cb: (injected: { get(name: string): unknown }) => unknown,
+          ) {
+            if (names.every((n) => n === "remote:settings" || n in services)) {
+              const child = makeProxy(new Set([...allowed, ...names]));
+              return cb(child);
+            }
+            return () => {};
+          },
+        },
+        {
+          get(target, prop) {
+            if (typeof prop === "string" && prop in services) {
+              if (!allowed.has(prop)) {
+                throw new Error(`cannot get property "${prop}" without inject`);
+              }
+              return services[prop];
+            }
+            return Reflect.get(target, prop);
+          },
+        },
+      );
+
+    let dispose!: () => void;
+    expect(() => {
+      dispose = applyClient(
+        makeProxy(new Set()) as unknown as Parameters<typeof applyClient>[0],
+      );
+    }).not.toThrow();
+
+    expect(registered.map((r) => r.options.name)).toContain("settings.section");
+    expect(registered.map((r) => r.options.name)).toContain(
+      "settings.section.icon",
+    );
+    expect(registered.map((r) => r.options.name)).toContain(
+      "plugins.bundle.config",
+    );
+    expect(registered.map((r) => r.options.name)).toContain(
+      "plugins.row.config",
+    );
+
+    const section = registered.find(
+      (r) => r.options.name === "settings.section",
+    )!;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    try {
+      await act(async () => {
+        root.render(React.createElement(section.component, { view: "page" }));
+        for (let i = 0; i < 6; i += 1) await Promise.resolve();
+      });
+      const select = container.querySelector("select") as HTMLSelectElement;
+      const checkbox = container.querySelector(
+        'input[type="checkbox"]',
+      ) as HTMLInputElement;
+      expect(select?.value).toBe("always");
+      expect(checkbox?.checked).toBe(true);
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+      dispose();
+    }
   });
 
   it("does not misclassify plain JSON code blocks as rich-ui and supports out-of-order streaming keys", () => {
