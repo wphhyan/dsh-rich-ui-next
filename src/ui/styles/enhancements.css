@@ -727,6 +727,20 @@
   font-size: 13px;
   line-height: 1.5;
 }
+.ru-settings-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--ru-border);
+}
+.ru-settings-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 640;
+  color: var(--ru-ink);
+  line-height: 1.35;
+}
 .ru-settings-field {
   display: flex;
   flex-direction: column;

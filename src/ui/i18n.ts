@@ -106,6 +106,8 @@ const MESSAGES = {
     diagRegion: "rich-ui error",
     diagSchema: "Schema:",
     truncated: "truncated",
+    settingsSectionTitle: "Rich UI",
+    settingsPageTitle: "Rich UI Next",
     settingsSummary:
       "Configure rich-ui prompt injection mode and the pre-emit schema validation tool.",
     settingsLoading: "Loading configuration…",
@@ -213,6 +215,8 @@ const MESSAGES = {
     diagRegion: "富交互块错误",
     diagSchema: "Schema：",
     truncated: "已截断",
+    settingsSectionTitle: "富交互视图",
+    settingsPageTitle: "富交互视图 (Rich UI Next)",
     settingsSummary: "配置富交互提示词注入模式与输出前 Schema 校验工具。",
     settingsLoading: "正在加载配置…",
     settingsUnavailable: "当前宿主或运行时未开放该插件的配置项。",

@@ -8,9 +8,17 @@ import { RichResponse } from "../ui/RichResponse";
 import {
   installSettingsPage,
   makeSettingsPage,
+  SETTINGS_BUNDLE_KEY,
+  SETTINGS_BUNDLE_SLOT_NAME,
+  SETTINGS_SECTION_ICON_SLOT_NAME,
+  SETTINGS_SECTION_ID,
+  SETTINGS_SECTION_ORDER,
+  SETTINGS_SECTION_SLOT_NAME,
   SETTINGS_SLOT_KEY,
   SETTINGS_SLOT_NAME,
   type ConfigPageForm,
+  type LiveConfigForm,
+  type SettingsSlotRegisterOptions,
   type SettingsViewProps,
 } from "./settings-page";
 
@@ -38,16 +46,17 @@ describe("settings-page slot & v1.0.4 regressions", () => {
     setRichUiLocale(undefined);
   });
 
-  it("registers plugins.row.config with the exact bundle#row key and cleans up", () => {
-    const registered: Array<{ name: string; key: string }> = [];
+  it("registers settings.section, icon, plugins.bundle.config, and plugins.row.config and cleans up", () => {
+    const registered: SettingsSlotRegisterOptions[] = [];
     const released = vi.fn();
     const uninjected = vi.fn();
-    let teardown: (() => void) | undefined;
+    const teardowns: Array<() => void> = [];
+    const injectedNames: string[] = [];
 
     const handle = installSettingsPage({
       inject(name, cb) {
-        expect(name).toBe(SETTINGS_SLOT_NAME);
-        teardown = cb();
+        injectedNames.push(name);
+        teardowns.push(cb());
         return uninjected;
       },
       register(options) {
@@ -56,15 +65,67 @@ describe("settings-page slot & v1.0.4 regressions", () => {
       },
     });
 
+    expect(injectedNames).toEqual([
+      SETTINGS_SECTION_SLOT_NAME,
+      SETTINGS_SECTION_ICON_SLOT_NAME,
+      SETTINGS_BUNDLE_SLOT_NAME,
+      SETTINGS_SLOT_NAME,
+    ]);
     expect(registered).toEqual([
+      expect.objectContaining({
+        name: "settings.section",
+        id: SETTINGS_SECTION_ID,
+        order: SETTINGS_SECTION_ORDER,
+      }),
+      { name: "settings.section.icon", id: SETTINGS_SECTION_ID },
+      { name: "plugins.bundle.config", key: SETTINGS_BUNDLE_KEY },
       { name: "plugins.row.config", key: SETTINGS_SLOT_KEY },
     ]);
+    const sectionOpt = registered[0] as { label?: () => string };
+    expect(sectionOpt.label?.()).toBe("Rich UI");
 
-    teardown?.();
-    expect(released).toHaveBeenCalledTimes(1);
+    for (const td of teardowns) td();
+    expect(released).toHaveBeenCalledTimes(4);
 
     handle.dispose();
-    expect(uninjected).toHaveBeenCalledTimes(1);
+    expect(uninjected).toHaveBeenCalledTimes(4);
+  });
+
+  it("renders a header in settings.section mode and reacts when configForms resolves later", async () => {
+    let liveForm: LiveConfigForm | undefined;
+    const listeners = new Set<() => void>();
+    const Page = makeSettingsPage(
+      () => liveForm,
+      (cb) => {
+        listeners.add(cb);
+        return () => listeners.delete(cb);
+      },
+      true,
+    );
+
+    await act(async () => {
+      root.render(React.createElement(Page, { view: "page" }));
+    });
+    expect(container.querySelector(".ru-settings-title")?.textContent).toBe(
+      "Rich UI Next",
+    );
+    expect(container.textContent).toContain("not exposed");
+
+    liveForm = {
+      getSnapshot: () => ({
+        status: "ready",
+        value: { promptMode: "always", validateTool: true },
+        revision: 3,
+        writable: true,
+      }),
+      subscribe: () => () => {},
+      mutate: vi.fn().mockResolvedValue(true),
+    };
+    await act(async () => {
+      for (const cb of listeners) cb();
+    });
+    const select = container.querySelector("select") as HTMLSelectElement;
+    expect(select?.value).toBe("always");
   });
 
   it("renders summary view without crashing when switching to page view", async () => {

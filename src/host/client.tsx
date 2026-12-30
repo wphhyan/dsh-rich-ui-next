@@ -479,6 +479,22 @@ export function apply(ctx: ClientContext): () => void {
     sidebar?: ClientContext["sidebarRight"];
     configForm?: LiveConfigForm;
   } = {};
+  const configFormListeners = new Set<() => void>();
+  const notifyConfigForm = () => {
+    for (const listener of configFormListeners) {
+      try {
+        listener();
+      } catch {
+        /* Ignore subscriber errors during teardown. */
+      }
+    }
+  };
+  const subscribeConfigForm = (listener: () => void) => {
+    configFormListeners.add(listener);
+    return () => {
+      configFormListeners.delete(listener);
+    };
+  };
   // Mount core fence rendering FIRST so optional service failures can never
   // prevent rich-ui blocks from rendering.
   const dispose = installDomRenderer(
@@ -508,8 +524,10 @@ export function apply(ctx: ClientContext): () => void {
       const forms = injected.get("configForms") as
         { get?(namespace: string): LiveConfigForm | undefined } | undefined;
       services.configForm = forms?.get?.(SETTINGS_NAMESPACE);
+      notifyConfigForm();
       return () => {
         services.configForm = undefined;
+        notifyConfigForm();
       };
     });
   } catch (error) {
@@ -544,6 +562,7 @@ export function apply(ctx: ClientContext): () => void {
         settingsPage = installSettingsPage(
           slots as unknown as SettingsSlotRegistry,
           () => services.configForm,
+          subscribeConfigForm,
         );
       } catch (error) {
         console.warn("[rich-ui] settings page unavailable", error);

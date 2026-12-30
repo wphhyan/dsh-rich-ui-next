@@ -4,8 +4,14 @@ import { releaseHandle, type Disposable } from "./entity-tab";
 import { themeOf } from "../ui/theme";
 
 export const SETTINGS_SLOT_NAME = "plugins.row.config";
+export const SETTINGS_BUNDLE_SLOT_NAME = "plugins.bundle.config";
+export const SETTINGS_SECTION_SLOT_NAME = "settings.section";
+export const SETTINGS_SECTION_ICON_SLOT_NAME = "settings.section.icon";
 export const SETTINGS_NAMESPACE = "rich-ui-next";
-export const SETTINGS_SLOT_KEY = `dsh-rich-ui-next#${SETTINGS_NAMESPACE}`;
+export const SETTINGS_BUNDLE_KEY = "dsh-rich-ui-next";
+export const SETTINGS_SLOT_KEY = `${SETTINGS_BUNDLE_KEY}#${SETTINGS_NAMESPACE}`;
+export const SETTINGS_SECTION_ID = SETTINGS_NAMESPACE;
+export const SETTINGS_SECTION_ORDER = 54;
 
 type PromptMode = "default" | "always" | "on-demand" | "off";
 
@@ -44,13 +50,29 @@ export interface LiveConfigForm {
 export interface SettingsViewProps {
   readonly view?: "summary" | "page";
   readonly form?: ConfigPageForm;
+  readonly showHeader?: boolean;
 }
+
+export interface SettingsSectionIconProps {
+  readonly size?: number;
+}
+
+export type SettingsSlotRegisterOptions =
+  | { readonly name: string; readonly key: string }
+  | {
+      readonly name: string;
+      readonly id: string;
+      readonly order?: number;
+      readonly label?: () => string;
+    };
 
 export interface SettingsSlotRegistry {
   inject(name: string, callback: () => () => void): Disposable;
   register(
-    options: { name: string; key: string },
-    component: React.ComponentType<SettingsViewProps>,
+    options: SettingsSlotRegisterOptions,
+    component: React.ComponentType<
+      SettingsViewProps & SettingsSectionIconProps
+    >,
   ): Disposable;
 }
 
@@ -95,12 +117,51 @@ function useHostTheme(): string | undefined {
   return theme;
 }
 
+export function RichUiSectionIcon({ size = 16 }: SettingsSectionIconProps) {
+  const iconSize = typeof size === "number" ? size : 16;
+  return (
+    <svg
+      width={iconSize}
+      height={iconSize}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3" y="3" width="18" height="18" rx="3" />
+      <path d="M3 9h18" />
+      <path d="M9 21V9" />
+    </svg>
+  );
+}
+
 export function makeSettingsPage(
   getLiveForm?: () => LiveConfigForm | undefined,
+  subscribeForm?: (listener: () => void) => () => void,
+  defaultShowHeader = false,
 ): React.ComponentType<SettingsViewProps> {
-  function RichUiSettingsForm({ form: propForm }: { form?: ConfigPageForm }) {
-    const liveForm = propForm ? undefined : getLiveForm?.();
+  function RichUiSettingsForm({
+    form: propForm,
+    showHeader,
+  }: {
+    form?: ConfigPageForm;
+    showHeader?: boolean;
+  }) {
     const [, setTick] = useState(0);
+
+    useEffect(() => {
+      if (propForm || !subscribeForm) return;
+      try {
+        return subscribeForm(() => setTick((n) => n + 1));
+      } catch {
+        return;
+      }
+    }, [propForm]);
+
+    const liveForm = propForm ? undefined : getLiveForm?.();
 
     useEffect(() => {
       if (!liveForm?.subscribe) return;
@@ -155,10 +216,18 @@ export function makeSettingsPage(
     }, [acceptedMode, acceptedValidate, snapshot?.revision, dirty]);
 
     const theme = useHostTheme();
+    const header =
+      (showHeader ?? defaultShowHeader) ? (
+        <header className="ru-settings-header">
+          <h2 className="ru-settings-title">{t("settingsPageTitle")}</h2>
+          <p className="ru-settings-hint">{t("settingsSummary")}</p>
+        </header>
+      ) : null;
 
     if (!form || !snapshot || snapshot.status === "unavailable") {
       return (
         <div className="rich-ui ru-settings" data-theme={theme}>
+          {header}
           <p className="ru-settings-note">{t("settingsUnavailable")}</p>
         </div>
       );
@@ -167,6 +236,7 @@ export function makeSettingsPage(
     if (snapshot.status === "loading") {
       return (
         <div className="rich-ui ru-settings" data-theme={theme}>
+          {header}
           <p className="ru-settings-note">{t("settingsLoading")}</p>
         </div>
       );
@@ -230,6 +300,7 @@ export function makeSettingsPage(
         data-theme={theme}
         onSubmit={(event) => void handleSave(event)}
       >
+        {header}
         <div className="ru-settings-field">
           <label className="ru-settings-label" htmlFor="ru-setting-prompt-mode">
             {t("settingsPromptModeLabel")}
@@ -313,50 +384,104 @@ export function makeSettingsPage(
     if (props.view === "summary") {
       return <>{t("settingsSummary")}</>;
     }
-    return <RichUiSettingsForm form={props.form} />;
+    return (
+      <RichUiSettingsForm form={props.form} showHeader={props.showHeader} />
+    );
   };
 }
 
 /**
- * Register the plugin's row configuration page into DSH 0.3's Plugins page.
- * Safe no-op on hosts that do not expose `plugins.row.config`.
+ * Register the plugin's settings UI across DSH 0.3 / 0.4 surfaces:
+ * 1. `settings.section` + `settings.section.icon` (top-level item in the
+ *    Settings dialog sidebar, right beside other installed plugins).
+ * 2. `plugins.bundle.config` (direct form on the bundle's detail page).
+ * 3. `plugins.row.config` (row-level configure page compatibility).
+ * Safe no-op on hosts that do not expose any of these slots.
  */
 export function installSettingsPage(
   slots: SettingsSlotRegistry | undefined,
   getLiveForm?: () => LiveConfigForm | undefined,
+  subscribeForm?: (listener: () => void) => () => void,
 ): SettingsPageHandle {
   if (!slots?.inject || !slots?.register) {
     return { dispose() {} };
   }
   let disposed = false;
-  const component = makeSettingsPage(getLiveForm);
-  let handle: Disposable;
-  try {
-    handle = slots.inject(SETTINGS_SLOT_NAME, () => {
-      if (disposed) return () => {};
-      try {
-        const release = slots.register(
-          {
-            name: SETTINGS_SLOT_NAME,
-            key: SETTINGS_SLOT_KEY,
-          },
-          component,
-        );
-        return () => releaseHandle(release, "settings page release");
-      } catch (error) {
-        console.warn("[rich-ui] settings page unavailable", error);
-        return () => {};
-      }
-    });
-  } catch (error) {
-    console.warn("[rich-ui] settings slot unavailable", error);
-    return { dispose() {} };
-  }
+  const pageComponent = makeSettingsPage(getLiveForm, subscribeForm, false);
+  const sectionComponent = makeSettingsPage(getLiveForm, subscribeForm, true);
+  const handles: Disposable[] = [];
+
+  const mountSlot = (
+    slotName: string,
+    options: SettingsSlotRegisterOptions,
+    component: React.ComponentType<
+      SettingsViewProps & SettingsSectionIconProps
+    >,
+    label: string,
+  ) => {
+    try {
+      const handle = slots.inject(slotName, () => {
+        if (disposed) return () => {};
+        try {
+          const release = slots.register(options, component);
+          return () => releaseHandle(release, `${label} release`);
+        } catch (error) {
+          console.warn(`[rich-ui] ${label} unavailable`, error);
+          return () => {};
+        }
+      });
+      handles.push(handle);
+    } catch (error) {
+      console.warn(`[rich-ui] ${label} slot unavailable`, error);
+    }
+  };
+
+  mountSlot(
+    SETTINGS_SECTION_SLOT_NAME,
+    {
+      name: SETTINGS_SECTION_SLOT_NAME,
+      id: SETTINGS_SECTION_ID,
+      order: SETTINGS_SECTION_ORDER,
+      label: () => t("settingsSectionTitle"),
+    },
+    sectionComponent,
+    "settings section",
+  );
+  mountSlot(
+    SETTINGS_SECTION_ICON_SLOT_NAME,
+    {
+      name: SETTINGS_SECTION_ICON_SLOT_NAME,
+      id: SETTINGS_SECTION_ID,
+    },
+    RichUiSectionIcon,
+    "settings section icon",
+  );
+  mountSlot(
+    SETTINGS_BUNDLE_SLOT_NAME,
+    {
+      name: SETTINGS_BUNDLE_SLOT_NAME,
+      key: SETTINGS_BUNDLE_KEY,
+    },
+    pageComponent,
+    "bundle config page",
+  );
+  mountSlot(
+    SETTINGS_SLOT_NAME,
+    {
+      name: SETTINGS_SLOT_NAME,
+      key: SETTINGS_SLOT_KEY,
+    },
+    pageComponent,
+    "row config page",
+  );
+
   return {
     dispose() {
       if (disposed) return;
       disposed = true;
-      releaseHandle(handle, "settings slot release");
+      for (const handle of handles.splice(0)) {
+        releaseHandle(handle, "settings slot release");
+      }
     },
   };
 }
