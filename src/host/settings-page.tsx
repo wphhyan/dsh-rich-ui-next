@@ -156,6 +156,16 @@ export function createRemoteSettingsForm(
     boundRemote = undefined;
   };
 
+  const readSettings = (
+    remote: RemoteHost | undefined,
+  ): RemoteSettingsApi | undefined => {
+    try {
+      return remote?.settings;
+    } catch {
+      return undefined;
+    }
+  };
+
   const refresh = async (): Promise<void> => {
     if (disposed) return;
     if (inFlight) return inFlight;
@@ -164,7 +174,7 @@ export function createRemoteSettingsForm(
       fetched = true;
       let settings: RemoteSettingsApi | undefined;
       try {
-        settings = getRemote()?.settings;
+        settings = readSettings(getRemote());
       } catch (error) {
         if (!disposed && gen === generation) {
           setSnapshot({
@@ -247,7 +257,7 @@ export function createRemoteSettingsForm(
         }
       }
     }
-    if (remote?.settings?.describe) {
+    if (typeof readSettings(remote)?.describe === "function") {
       void refresh();
     }
   };
@@ -260,7 +270,7 @@ export function createRemoteSettingsForm(
     }
     if (snapshot.status === "unavailable") {
       try {
-        if (typeof getRemote()?.settings?.describe === "function") {
+        if (typeof readSettings(getRemote())?.describe === "function") {
           return refresh();
         }
       } catch {

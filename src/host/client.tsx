@@ -575,17 +575,26 @@ export function apply(ctx: ClientContext): () => void {
   const syncRemote = (next: RemoteHost | undefined, forceConnect = false) => {
     if (next === services.remote && !forceConnect) return;
     services.remote = next;
-    remoteConfigForm.connect();
+    try {
+      remoteConfigForm.connect();
+    } catch {
+      /* remote:settings may not be injected yet on Cordis 4.3.0. */
+    }
     notifyConfigForm();
   };
   let seatRemote: Disposable;
   try {
     seatRemote = ctx.inject?.(["remote"], (injected) => {
-      const next = safeGetService<RemoteHost>(injected, "remote");
-      syncRemote(next);
-      return () => {
-        if (services.remote === next) syncRemote(undefined);
-      };
+      try {
+        const next = safeGetService<RemoteHost>(injected, "remote");
+        syncRemote(next);
+        return () => {
+          if (services.remote === next) syncRemote(undefined);
+        };
+      } catch (error) {
+        console.warn("[rich-ui] remote sync skipped", error);
+        return () => {};
+      }
     });
   } catch (error) {
     console.warn("[rich-ui] remote unavailable", error);
@@ -595,11 +604,15 @@ export function apply(ctx: ClientContext): () => void {
     seatRemoteSettings = ctx.inject?.(
       ["remote", "remote:settings"],
       (injected) => {
-        const next = safeGetService<RemoteHost>(injected, "remote");
-        if (next) syncRemote(next, true);
-        else {
-          remoteConfigForm.connect();
-          notifyConfigForm();
+        try {
+          const next = safeGetService<RemoteHost>(injected, "remote");
+          if (next) syncRemote(next, true);
+          else {
+            remoteConfigForm.connect();
+            notifyConfigForm();
+          }
+        } catch (error) {
+          console.warn("[rich-ui] remote:settings sync skipped", error);
         }
         return () => {};
       },

@@ -2,6 +2,17 @@
 
 本项目的所有重要变更均记录在此文件中。每次发版时，`.github/workflows/publish.yml` 会自动提取对应版本小节作为 GitHub Release 正文。
 
+## [1.5.4] - 2026-12-30
+
+修复 `v1.5.3` 在 DeepSeek Harness `0.4.0-rc.2` 中访问 `remote.settings` 时触发 `cannot get property "remote:settings" without inject` 导致插件同步失败的问题。
+
+### 修复
+- **保护 `remote.settings` 属性读取**（`src/host/settings-page.tsx`、`src/host/client.tsx`）：在 `createRemoteSettingsForm()` 中新增 `readSettings()` 包裹 `connect()` / `ensure()` / `refresh()` 中的 `remote?.settings` 访问，同时为 `syncRemote()` 与 `seatRemote` / `seatRemoteSettings` 回调补齐 `try/catch`，确保未注入 `remote:settings` 时绝不抛错中断插件挂载。
+- **强化严格 Cordis Proxy 回归测试**（`tests/ui/upgrades.test.tsx`）：模拟 `remote.settings` 在未注入 `remote:settings` 时抛出 `cannot get property "remote:settings" without inject`。
+
+### 验证
+- 单元测试、`format:check`、`build`、`build:plugin`、`npm audit --audit-level=high` 全部通过，并通过本机 DeepSeek Harness `0.4.0-rc.2` 实机界面复核。
+
 ## [1.5.3] - 2026-12-30
 
 修复 `v1.5.2` 在 DeepSeek Harness `0.4.0-rc.2` 的 Cordis 4.3.0 严格上下文代理上直接读取未注入属性触发 `AccessError` 导致插件加载中止、`部分插件未同步` 及「富交互视图」设置项消失的回归问题。

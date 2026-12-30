@@ -199,6 +199,7 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
   });
 
   it("never triggers Cordis AccessError when reading uninjected services on a strict Context Proxy", async () => {
+    let remoteSettingsInjected = false;
     const registered: Array<{
       options: { name: string; id?: string; key?: string };
       component: React.ComponentType<Record<string, unknown>>;
@@ -216,24 +217,36 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
           return () => {};
         },
       },
-      remote: {
-        settings: {
-          describe: vi.fn(async () => ({
-            ok: true,
-            value: {
-              writable: true,
-              namespaces: [
-                {
-                  ns: "rich-ui-next",
-                  value: { promptMode: "always", validateTool: true },
-                  revision: 2,
-                  writable: true,
-                },
-              ],
-            },
-          })),
+      remote: new Proxy(
+        {
+          settings: {
+            describe: vi.fn(async () => ({
+              ok: true,
+              value: {
+                writable: true,
+                namespaces: [
+                  {
+                    ns: "rich-ui-next",
+                    value: { promptMode: "always", validateTool: true },
+                    revision: 2,
+                    writable: true,
+                  },
+                ],
+              },
+            })),
+          },
         },
-      },
+        {
+          get(target, prop) {
+            if (prop === "settings" && !remoteSettingsInjected) {
+              throw new Error(
+                'cannot get property "remote:settings" without inject',
+              );
+            }
+            return Reflect.get(target, prop);
+          },
+        },
+      ),
     };
     const makeProxy = (allowed: Set<string>) =>
       new Proxy(
@@ -251,6 +264,9 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
             cb: (injected: { get(name: string): unknown }) => unknown,
           ) {
             if (names.every((n) => n === "remote:settings" || n in services)) {
+              if (names.includes("remote:settings")) {
+                remoteSettingsInjected = true;
+              }
               const child = makeProxy(new Set([...allowed, ...names]));
               return cb(child);
             }
