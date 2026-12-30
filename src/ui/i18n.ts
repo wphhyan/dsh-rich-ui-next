@@ -113,6 +113,11 @@ const MESSAGES = {
     settingsLoading: "Loading configuration…",
     settingsUnavailable:
       "Configuration is not exposed by this host or runtime.",
+    settingsUnavailableNoNamespace:
+      "Namespace rich-ui-next was not returned by the host settings service. Make sure the plugin is enabled and restart DeepSeek Harness.",
+    settingsUnavailableNoChannel:
+      "Neither configForms nor remote.settings is available in this host.",
+    settingsRefresh: "Retry",
     settingsPromptModeLabel: "Prompt injection mode",
     settingsPromptModeHint:
       "Controls when the rich-ui output instructions are injected into the system prompt.",
@@ -220,6 +225,11 @@ const MESSAGES = {
     settingsSummary: "配置富交互提示词注入模式与输出前 Schema 校验工具。",
     settingsLoading: "正在加载配置…",
     settingsUnavailable: "当前宿主或运行时未开放该插件的配置项。",
+    settingsUnavailableNoNamespace:
+      "宿主设置通道中未找到 rich-ui-next 命名空间；请确认插件已启用并完全重启 DeepSeek Harness 后重试。",
+    settingsUnavailableNoChannel:
+      "当前宿主未暴露 configForms 或 remote.settings 设置通道。",
+    settingsRefresh: "刷新重试",
     settingsPromptModeLabel: "提示词注入模式",
     settingsPromptModeHint: "控制何时向系统提示词注入 rich-ui 输出规范。",
     settingsPromptModeDefault: "ChatGPT 结构化排版 + 富交互增强（推荐）",

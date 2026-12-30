@@ -172,6 +172,7 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
     const disposeSidebar = vi.fn();
     const disposeSlots = vi.fn();
     const disposeConfigForms = vi.fn();
+    const disposeRemote = vi.fn();
     const dispose = applyClient({
       sessions: {
         list: { getSnapshot: () => ({ ids: [] }) },
@@ -182,6 +183,7 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
         if (names.includes("sidebarRight")) return { dispose: disposeSidebar };
         if (names.includes("configForms"))
           return { dispose: disposeConfigForms };
+        if (names.includes("remote")) return { dispose: disposeRemote };
         return { dispose: disposeSlots };
       },
     });
@@ -189,6 +191,7 @@ describe("dsh-rich-ui-next v0.8 upgrades & regressions", () => {
     expect(disposeSidebar).toHaveBeenCalledTimes(1);
     expect(disposeSlots).toHaveBeenCalledTimes(1);
     expect(disposeConfigForms).toHaveBeenCalledTimes(1);
+    expect(disposeRemote).toHaveBeenCalledTimes(1);
   });
 
   it("does not misclassify plain JSON code blocks as rich-ui and supports out-of-order streaming keys", () => {

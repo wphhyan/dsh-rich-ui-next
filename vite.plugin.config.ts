@@ -127,6 +127,7 @@ export default defineConfig(({ mode }) => {
       outDir: "lib/host",
       emptyOutDir: false,
       minify: !node,
+      ...(node ? { target: "es2022" } : {}),
       lib: {
         entry: resolve(node ? "src/host/index.ts" : "src/host/client.tsx"),
         formats: [node ? "es" : "cjs"],

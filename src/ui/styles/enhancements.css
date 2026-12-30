@@ -715,10 +715,12 @@
 }
 
 .ru-settings {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 560px;
+  width: 100%;
+  max-width: min(560px, 100%);
   padding: 16px 18px;
   border: 1px solid var(--ru-border);
   border-radius: 12px;
@@ -726,6 +728,11 @@
   color: var(--ru-ink);
   font-size: 13px;
   line-height: 1.5;
+}
+.ru-settings *,
+.ru-settings *::before,
+.ru-settings *::after {
+  box-sizing: border-box;
 }
 .ru-settings-header {
   display: flex;

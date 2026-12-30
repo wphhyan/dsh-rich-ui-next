@@ -239,8 +239,7 @@ describe("buildConfigSchema resolution", () => {
     expect(resolve).toHaveBeenNthCalledWith(1, "@deepseek-ai/schemastery", {
       paths: ["/custom/dsh"],
     });
-    expect(resolve).toHaveBeenNthCalledWith(
-      2,
+    expect(resolve).toHaveBeenLastCalledWith(
       "@deepseek-ai/schemastery",
       undefined,
     );

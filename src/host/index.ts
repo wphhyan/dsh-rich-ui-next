@@ -43,11 +43,88 @@ function markVolatile<T>(schema: T): T {
   return schema;
 }
 
+function buildSchemaFromFactory(factory: unknown): unknown {
+  const z = factory as {
+    object: (shape: Record<string, unknown>) => unknown;
+    union: (items: unknown[]) => {
+      default: (v: unknown) => {
+        description: (d: string) => unknown;
+        volatile?: () => unknown;
+      };
+    };
+    const: (v: unknown) => { description: (d: string) => unknown };
+    boolean: () => {
+      default: (v: boolean) => {
+        description: (d: string) => unknown;
+        volatile?: () => unknown;
+      };
+    };
+  };
+  if (typeof z?.object !== "function") return undefined;
+  return z.object({
+    promptMode: markVolatile(
+      z
+        .union([
+          z
+            .const("default")
+            .description("ChatGPT 结构化排版 + 富交互增强（推荐）"),
+          z
+            .const("always")
+            .description(
+              "全量 Rich UI 模式（除极简确认外均用 Rich UI 卡片呈现）",
+            ),
+          z
+            .const("on-demand")
+            .description(
+              "轻量按需模式（保持清晰 Markdown，仅明确要求时触发 Rich UI）",
+            ),
+          z
+            .const("off")
+            .description("关闭提示词注入（仅保留客户端渲染器，零额外 Token）"),
+        ])
+        .default("default")
+        .description(
+          "系统提示词注入策略；DSH 0.3+ 支持即时热生效（旧版宿主修改后需重启）。",
+        ),
+    ),
+    validateTool: markVolatile(
+      z
+        .boolean()
+        .default(true)
+        .description(
+          "注册 rich_ui_validate 预校验工具，帮助模型在输出前修正 Schema 错误。",
+        ),
+    ),
+  });
+}
+
+function resolveSchemaAnchors(
+  installDir: string | undefined,
+): Array<{ paths: string[] } | undefined> {
+  const seen = new Set<string>();
+  const raw = [
+    installDir,
+    process.env.DSH_HOME,
+    process.cwd(),
+    dirname(process.execPath),
+    process.argv[1] ? dirname(process.argv[1]) : undefined,
+  ];
+  const candidates: Array<{ paths: string[] } | undefined> = [];
+  for (const dir of raw) {
+    if (!dir || seen.has(dir)) continue;
+    seen.add(dir);
+    candidates.push({ paths: [dir] });
+  }
+  candidates.push(undefined);
+  return candidates;
+}
+
 /**
- * Load `@deepseek-ai/schemastery` when running inside DSH 0.3 so settings UI
- * renders typed controls. Prefers `DSH_INSTALL_DIR` when available and falls
- * back to default module resolution so a partial/custom install dir never hides
- * the schema. Gracefully returns undefined in standalone tests.
+ * Load `@deepseek-ai/schemastery` when running inside DSH 0.3 / 0.4 so
+ * settings UI renders typed controls. Tries `DSH_INSTALL_DIR`, `DSH_HOME`,
+ * `cwd`, the executable/entry directories, and default module resolution so a
+ * partial/custom install dir never hides the schema. Gracefully returns
+ * undefined in standalone tests.
  */
 export function buildConfigSchema(options?: {
   installDir?: string;
@@ -57,9 +134,7 @@ export function buildConfigSchema(options?: {
     const req: SchemasteryLoader =
       options?.loader ?? createRequire(import.meta.url);
     const installDir = options?.installDir ?? process.env.DSH_INSTALL_DIR;
-    const candidates: Array<{ paths: string[] } | undefined> = [];
-    if (installDir) candidates.push({ paths: [installDir] });
-    candidates.push(undefined);
+    const candidates = resolveSchemaAnchors(installDir);
     let resolved: string | undefined;
     for (const candidate of candidates) {
       try {
@@ -71,66 +146,23 @@ export function buildConfigSchema(options?: {
     }
     if (!resolved) return undefined;
     const mod = req(resolved) as { default?: unknown };
-    const z = (mod.default ?? mod) as {
-      object: (shape: Record<string, unknown>) => unknown;
-      union: (items: unknown[]) => {
-        default: (v: unknown) => {
-          description: (d: string) => unknown;
-          volatile?: () => unknown;
-        };
-      };
-      const: (v: unknown) => { description: (d: string) => unknown };
-      boolean: () => {
-        default: (v: boolean) => {
-          description: (d: string) => unknown;
-          volatile?: () => unknown;
-        };
-      };
-    };
-    if (typeof z?.object !== "function") return undefined;
-    return z.object({
-      promptMode: markVolatile(
-        z
-          .union([
-            z
-              .const("default")
-              .description("ChatGPT 结构化排版 + 富交互增强（推荐）"),
-            z
-              .const("always")
-              .description(
-                "全量 Rich UI 模式（除极简确认外均用 Rich UI 卡片呈现）",
-              ),
-            z
-              .const("on-demand")
-              .description(
-                "轻量按需模式（保持清晰 Markdown，仅明确要求时触发 Rich UI）",
-              ),
-            z
-              .const("off")
-              .description(
-                "关闭提示词注入（仅保留客户端渲染器，零额外 Token）",
-              ),
-          ])
-          .default("default")
-          .description(
-            "系统提示词注入策略；DSH 0.3+ 支持即时热生效（旧版宿主修改后需重启）。",
-          ),
-      ),
-      validateTool: markVolatile(
-        z
-          .boolean()
-          .default(true)
-          .description(
-            "注册 rich_ui_validate 预校验工具，帮助模型在输出前修正 Schema 错误。",
-          ),
-      ),
-    });
+    return buildSchemaFromFactory(mod.default ?? mod);
   } catch {
     return undefined;
   }
 }
 
-export const Config = buildConfigSchema();
+async function loadConfigSchemaAsync(): Promise<unknown> {
+  try {
+    const specifier = "@deepseek-ai/schemastery";
+    const mod = (await import(specifier)) as { default?: unknown };
+    return buildSchemaFromFactory(mod.default ?? mod);
+  } catch {
+    return undefined;
+  }
+}
+
+export const Config = buildConfigSchema() ?? (await loadConfigSchemaAsync());
 
 interface HostContext {
   systemPrompt: {

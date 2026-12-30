@@ -28,6 +28,7 @@ export interface ConfigFormSnapshot {
   readonly value?: Record<string, unknown>;
   readonly revision?: number;
   readonly writable?: boolean;
+  readonly reason?: string;
 }
 
 export interface ConfigPageForm {
@@ -45,6 +46,360 @@ export interface LiveConfigForm {
     ops: readonly ConfigPathOp[],
     expectedRevision?: number,
   ): Promise<boolean>;
+  ensure?(): void | Promise<void>;
+  refresh?(): void | Promise<void>;
+}
+
+export interface RemoteSettingsNamespaceView {
+  readonly ns: string;
+  readonly value?: Record<string, unknown>;
+  readonly revision?: number;
+  readonly writable?: boolean;
+}
+
+export interface RemoteSettingsDescribeResult {
+  readonly writable?: boolean;
+  readonly namespaces?: readonly RemoteSettingsNamespaceView[];
+}
+
+export interface RemoteSettingsApi {
+  describe?: () => Promise<unknown>;
+  mutate?: (
+    ns: string,
+    ops: readonly ConfigPathOp[],
+    expectedRevision?: number,
+  ) => Promise<unknown>;
+  update?: (
+    ns: string,
+    patch: Record<string, unknown>,
+    expectedRevision?: number,
+  ) => Promise<unknown>;
+}
+
+export interface RemoteHost {
+  readonly settings?: RemoteSettingsApi;
+  readonly $on?: (event: string, listener: () => void) => Disposable;
+}
+
+/** Unwrap a DSH 0.3 / 0.4 gateway RemoteResult (`{ ok, value | error }`). */
+export function unwrapRemote<T>(result: unknown): T {
+  if (
+    result !== null &&
+    typeof result === "object" &&
+    typeof (result as { ok?: unknown }).ok === "boolean"
+  ) {
+    const res = result as {
+      ok: boolean;
+      value?: unknown;
+      error?: unknown;
+    };
+    if (!res.ok) {
+      const err = res.error;
+      if (err instanceof Error) throw err;
+      const msg =
+        typeof (err as { message?: unknown } | null)?.message === "string"
+          ? (err as { message: string }).message
+          : String(err ?? "remote call failed");
+      throw new Error(msg);
+    }
+    if ("value" in res) return res.value as T;
+  }
+  return result as T;
+}
+
+function isNamespaceView(value: unknown): value is RemoteSettingsNamespaceView {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    typeof (value as { ns?: unknown }).ns === "string" &&
+    typeof (value as { value?: unknown }).value === "object" &&
+    (value as { value?: unknown }).value !== null
+  );
+}
+
+/**
+ * Direct `remote.settings` fallback for DSH 0.3 / 0.4 hosts where a plugin
+ * does not receive the `configForms` service through Cordis injection.
+ */
+export function createRemoteSettingsForm(
+  getRemote: () => RemoteHost | undefined,
+  namespaces: readonly string[] = [SETTINGS_NAMESPACE, SETTINGS_BUNDLE_KEY],
+): LiveConfigForm & { connect(): void; dispose(): void } {
+  let snapshot: ConfigFormSnapshot = { status: "loading", writable: false };
+  let matchedNs: string | undefined;
+  let fetched = false;
+  let disposed = false;
+  let generation = 0;
+  let inFlight: Promise<void> | undefined;
+  let boundRemote: RemoteHost | undefined;
+  let offEvent: Disposable;
+  const listeners = new Set<() => void>();
+
+  const emit = () => {
+    for (const listener of [...listeners]) {
+      try {
+        listener();
+      } catch {
+        /* Ignore subscriber errors during teardown. */
+      }
+    }
+  };
+
+  const setSnapshot = (next: ConfigFormSnapshot) => {
+    snapshot = next;
+    emit();
+  };
+
+  const detachEvent = () => {
+    releaseHandle(offEvent, "remote settings listener release");
+    offEvent = undefined;
+    boundRemote = undefined;
+  };
+
+  const refresh = async (): Promise<void> => {
+    if (disposed) return;
+    if (inFlight) return inFlight;
+    const gen = ++generation;
+    const task = (async () => {
+      fetched = true;
+      let settings: RemoteSettingsApi | undefined;
+      try {
+        settings = getRemote()?.settings;
+      } catch (error) {
+        if (!disposed && gen === generation) {
+          setSnapshot({
+            status: "unavailable",
+            writable: false,
+            reason: error instanceof Error ? error.message : String(error),
+          });
+        }
+        return;
+      }
+      if (!settings || typeof settings.describe !== "function") {
+        if (!disposed && gen === generation) {
+          setSnapshot({
+            status: "unavailable",
+            writable: false,
+            reason: "no-channel",
+          });
+        }
+        return;
+      }
+      try {
+        const described = unwrapRemote<RemoteSettingsDescribeResult>(
+          await settings.describe(),
+        );
+        if (disposed || gen !== generation) return;
+        const rows = described?.namespaces ?? [];
+        const view = namespaces
+          .map((ns) => rows.find((row) => row?.ns === ns))
+          .find((row): row is RemoteSettingsNamespaceView => row !== undefined);
+        if (!view) {
+          setSnapshot({
+            status: "unavailable",
+            writable: described?.writable !== false,
+            reason: "no-namespace",
+          });
+          return;
+        }
+        matchedNs = view.ns;
+        setSnapshot({
+          status: "ready",
+          value: view.value ?? {},
+          revision: view.revision,
+          writable: described?.writable !== false && view.writable !== false,
+        });
+      } catch (error) {
+        if (!disposed && gen === generation) {
+          setSnapshot({
+            status: "unavailable",
+            writable: false,
+            reason: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+    })();
+    const wrapped = task.finally(() => {
+      if (inFlight === wrapped) inFlight = undefined;
+    });
+    inFlight = wrapped;
+    return wrapped;
+  };
+
+  const connect = () => {
+    if (disposed) return;
+    let remote: RemoteHost | undefined;
+    try {
+      remote = getRemote();
+    } catch {
+      remote = undefined;
+    }
+    if (remote !== boundRemote) {
+      detachEvent();
+      if (remote && typeof remote.$on === "function") {
+        try {
+          boundRemote = remote;
+          offEvent = remote.$on("settings/document-updated", () => {
+            void refresh();
+          });
+        } catch {
+          boundRemote = undefined;
+        }
+      }
+    }
+    if (remote?.settings?.describe) {
+      void refresh();
+    }
+  };
+
+  const ensure = () => {
+    if (disposed) return;
+    connect();
+    if (!fetched) {
+      return refresh();
+    }
+    if (snapshot.status === "unavailable") {
+      try {
+        if (typeof getRemote()?.settings?.describe === "function") {
+          return refresh();
+        }
+      } catch {
+        /* Ignore getter errors until explicit retry. */
+      }
+    }
+  };
+
+  const mutate = async (
+    ops: readonly ConfigPathOp[],
+    expectedRevision?: number,
+  ): Promise<boolean> => {
+    if (disposed) return false;
+    let settings: RemoteSettingsApi | undefined;
+    try {
+      settings = getRemote()?.settings;
+    } catch {
+      return false;
+    }
+    if (!settings) return false;
+    const ns = matchedNs ?? SETTINGS_NAMESPACE;
+    const rev = expectedRevision ?? snapshot.revision;
+    try {
+      let result: unknown;
+      if (typeof settings.mutate === "function") {
+        result = unwrapRemote(await settings.mutate(ns, ops, rev));
+      } else if (typeof settings.update === "function") {
+        const patch: Record<string, unknown> = {};
+        for (const op of ops) {
+          if (op.op === "set" && op.path.length === 1) {
+            patch[op.path[0]!] = op.value;
+          }
+        }
+        result = unwrapRemote(await settings.update(ns, patch, rev));
+      } else {
+        return false;
+      }
+      if (disposed) return true;
+      if (isNamespaceView(result)) {
+        matchedNs = result.ns;
+        setSnapshot({
+          status: "ready",
+          value: result.value ?? {},
+          revision: result.revision,
+          writable: snapshot.writable !== false && result.writable !== false,
+        });
+      } else {
+        await refresh();
+      }
+      return true;
+    } catch {
+      await refresh();
+      return false;
+    }
+  };
+
+  return {
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    mutate,
+    ensure,
+    refresh,
+    connect,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      generation += 1;
+      detachEvent();
+      listeners.clear();
+    },
+  };
+}
+
+/**
+ * Pick the healthiest snapshot between primary (`configForms`) and fallback
+ * (`remote.settings`), keeping subscriptions synced to both.
+ */
+export function createCompositeConfigForm(
+  getPrimary: () => LiveConfigForm | undefined,
+  fallback: LiveConfigForm,
+): LiveConfigForm {
+  const select = (): LiveConfigForm => {
+    const primary = getPrimary();
+    if (!primary) return fallback;
+    const pSnap = primary.getSnapshot();
+    const fSnap = fallback.getSnapshot();
+    if (pSnap.status === "ready") return primary;
+    if (fSnap.status === "ready") return fallback;
+    if (pSnap.status === "loading") return primary;
+    if (fSnap.status === "loading") return fallback;
+    if (fSnap.reason && fSnap.reason !== "no-channel") return fallback;
+    return primary;
+  };
+  return {
+    getSnapshot: () => select().getSnapshot(),
+    subscribe(listener) {
+      const offs: Array<() => void> = [];
+      const primary = getPrimary();
+      if (primary?.subscribe) {
+        try {
+          offs.push(primary.subscribe(listener));
+        } catch {
+          /* Ignore optional subscribe failures. */
+        }
+      }
+      if (fallback.subscribe) {
+        try {
+          offs.push(fallback.subscribe(listener));
+        } catch {
+          /* Ignore optional subscribe failures. */
+        }
+      }
+      return () => {
+        for (const off of offs) {
+          try {
+            off();
+          } catch {
+            /* Ignore unsubscribe errors. */
+          }
+        }
+      };
+    },
+    mutate: (ops, expectedRevision) => select().mutate(ops, expectedRevision),
+    ensure: () => {
+      void getPrimary()?.ensure?.();
+      return fallback.ensure?.();
+    },
+    refresh: async () => {
+      await Promise.allSettled([
+        Promise.resolve(getPrimary()?.refresh?.()),
+        Promise.resolve(fallback.refresh?.()),
+      ]);
+    },
+  };
 }
 
 export interface SettingsViewProps {
@@ -161,25 +516,35 @@ export function makeSettingsPage(
       }
     }, [propForm]);
 
-    const liveForm = propForm ? undefined : getLiveForm?.();
+    const liveForm = getLiveForm?.();
 
     useEffect(() => {
-      if (!liveForm?.subscribe) return;
-      try {
-        return liveForm.subscribe(() => setTick((n) => n + 1));
-      } catch {
-        return;
-      }
+      if (!liveForm) return;
+      const off = liveForm.subscribe
+        ? (() => {
+            try {
+              return liveForm.subscribe(() => setTick((n) => n + 1));
+            } catch {
+              return undefined;
+            }
+          })()
+        : undefined;
+      void liveForm.ensure?.();
+      return off;
     }, [liveForm]);
 
-    const form: ConfigPageForm | undefined =
-      propForm ??
-      (liveForm
+    const liveSnap = liveForm?.getSnapshot();
+    const useLive =
+      !propForm ||
+      (propForm.state.status === "unavailable" && liveSnap?.status === "ready");
+    const form: ConfigPageForm | undefined = useLive
+      ? liveForm && liveSnap
         ? {
-            state: liveForm.getSnapshot(),
+            state: liveSnap,
             mutate: (ops, revision) => liveForm.mutate(ops, revision),
           }
-        : undefined);
+        : undefined
+      : propForm;
 
     const snapshot = form?.state;
     const acceptedMode = readPromptMode(snapshot?.value);
@@ -189,6 +554,7 @@ export function makeSettingsPage(
     const [validateTool, setValidateTool] = useState<boolean>(acceptedValidate);
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [retrying, setRetrying] = useState(false);
     const [feedback, setFeedback] = useState<"saved" | "error" | null>(null);
     const prevAccepted = useRef({
       mode: acceptedMode,
@@ -225,10 +591,36 @@ export function makeSettingsPage(
       ) : null;
 
     if (!form || !snapshot || snapshot.status === "unavailable") {
+      const reasonHint =
+        snapshot?.reason === "no-namespace"
+          ? t("settingsUnavailableNoNamespace")
+          : snapshot?.reason === "no-channel"
+            ? t("settingsUnavailableNoChannel")
+            : undefined;
+      const handleRetry = () => {
+        if (!liveForm?.refresh || retrying) return;
+        setRetrying(true);
+        void Promise.resolve(liveForm.refresh()).finally(() => {
+          setRetrying(false);
+        });
+      };
       return (
         <div className="rich-ui ru-settings" data-theme={theme}>
           {header}
           <p className="ru-settings-note">{t("settingsUnavailable")}</p>
+          {reasonHint ? <p className="ru-settings-hint">{reasonHint}</p> : null}
+          {liveForm?.refresh ? (
+            <div className="ru-settings-actions">
+              <button
+                type="button"
+                className="ru-settings-btn"
+                disabled={retrying}
+                onClick={handleRetry}
+              >
+                {retrying ? t("settingsLoading") : t("settingsRefresh")}
+              </button>
+            </div>
+          ) : null}
         </div>
       );
     }

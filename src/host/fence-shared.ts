@@ -24,6 +24,10 @@ export interface ClientContext {
       options?: { params?: unknown },
     ): void;
   };
+  /** Optional host settings/configForms services on DSH 0.3 / 0.4. */
+  remote?: unknown;
+  configForms?: unknown;
+  get?(name: string): unknown;
   /** Dynamic service lookup (in Cordis returns a Fiber with `.dispose()`). */
   inject?(
     names: string[],
